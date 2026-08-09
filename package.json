@@ -1,0 +1,35 @@
+{
+  "name": "musicviz-youtube-music-analytics",
+  "private": true,
+  "version": "1.6.0",
+  "type": "module",
+  "description": "A privacy-first, local-only YouTube Music listening analytics extension.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build:web": "vite build",
+    "build": "npm run build:web && node scripts/build-extension.mjs",
+    "package": "node scripts/build-extension.mjs",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "framer-motion": "^12.0.0",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "recharts": "^3.10.1",
+    "tailwindcss": "^4.1.0",
+    "vite-plugin-singlefile": "^2.1.0"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.287",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "archiver": "^7.0.1",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.5"
+  }
+}
