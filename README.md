@@ -24,3 +24,27 @@ A Manifest V3 browser extension that passively measures **YouTube Music** listen
 - Axe-tested keyboard navigation, responsive tables, chart summaries, and 24 px minimum control targets
 - Seeded, deterministic demo dashboard when run as a normal web page
 
+## Build
+
+Requirements: Node.js 20 or newer and npm.
+
+```bash
+npm install
+npm run typecheck
+npm run build
+```
+
+The detailed standards, remediation list, and viewport/accessibility test matrix are documented in [`UX_AUDIT.md`](./UX_AUDIT.md).
+
+The build creates:
+
+- `dist/index.html` — a self-contained single-file demo dashboard
+- `dist/extension/` — the installable MV3 extension
+- `dist/extension/popup.html` — popup markup and inlined styling
+- `dist/extension/js/popup.js` — the one local dashboard module
+- `dist/musicviz-extension.zip` — a compression-level-9 archive
+
+### Why popup.js is a local file
+
+`vite-plugin-singlefile` first bundles the complete dashboard into one `index.html`. Manifest V3 then requires extension JavaScript to come from a packaged, same-origin file and rejects inline scripts; `unsafe-inline` cannot be enabled for an MV3 extension page. The post-build packager therefore extracts the already-bundled module into one local `js/popup.js`. This is the standards-compliant equivalent of the requested single-file popup: there are no remote scripts, dynamic chunks, or CDN code assets. CSS stays inline in `popup.html`; the only optional runtime requests are metadata-only genre lookups to MusicBrainz and its Deezer fallback when a new track is encountered.
+
