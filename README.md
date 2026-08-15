@@ -48,3 +48,15 @@ The build creates:
 
 `vite-plugin-singlefile` first bundles the complete dashboard into one `index.html`. Manifest V3 then requires extension JavaScript to come from a packaged, same-origin file and rejects inline scripts; `unsafe-inline` cannot be enabled for an MV3 extension page. The post-build packager therefore extracts the already-bundled module into one local `js/popup.js`. This is the standards-compliant equivalent of the requested single-file popup: there are no remote scripts, dynamic chunks, or CDN code assets. CSS stays inline in `popup.html`; the only optional runtime requests are metadata-only genre lookups to MusicBrainz and its Deezer fallback when a new track is encountered.
 
+## Install in Chromium browsers
+
+1. Run `npm install && npm run build`.
+2. Open `chrome://extensions` (or `opera://extensions`, `edge://extensions`, or `brave://extensions`).
+3. Enable **Developer mode**.
+4. Click **Load unpacked** and choose `dist/extension/`.
+   - Some Chromium distributions also accept dragging `dist/musicviz-extension.zip` onto the extensions page. If yours does not, unzip it first or use **Load unpacked**.
+5. Open [https://music.youtube.com](https://music.youtube.com) and play music.
+6. Click the MusicViz toolbar icon to open the live dashboard.
+
+When developing, run `npm run build` again and press **Reload** on the extension card. Reload the already-open YouTube Music tab too, because content scripts from the previous extension context cannot reconnect after an extension reload.
+
