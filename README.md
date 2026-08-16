@@ -60,3 +60,33 @@ The build creates:
 
 When developing, run `npm run build` again and press **Reload** on the extension card. Reload the already-open YouTube Music tab too, because content scripts from the previous extension context cannot reconnect after an extension reload.
 
+## Dashboard behavior
+
+### Overview
+
+The global range and genre controls apply to all KPIs and charts. Newer records include per-track daily buckets, making range-and-genre combinations exact. Older compatible state is migrated defensively and shown using all-time fallback fields where needed.
+
+### Background listening
+
+Tracking is based on playback, not focus. Switching tabs, minimizing the window, or moving focus to another app does not end a session. Media `play`, `pause`, and `ended` events control the session; a 30-second content heartbeat and a repeating `chrome.alarms` tick account for elapsed time even when Chromium throttles hidden pages. A browser restart explicitly marks an old session inactive so offline/sleep time is never added.
+
+### Genre enrichment and preferences
+
+The first time a song is played, the worker removes localized YouTube Music credit/noise text such as `met`, `en`, official-video labels, and clean-edit labels, then tries multiple title/artist candidates in MusicBrainz. Transient 429/503 responses use throttled backoff. If MusicBrainz has no usable community genre, MusicViz searches Deezer and reads the matched album genre. Provider IDs, normalized genres, confidence, lookup version, and status are cached locally. Errors can retry after ten minutes, misses can refresh later, and Settings includes **Retry missing genres** for existing records. If both providers lack metadata, the local heuristic remains as a fallback. Preference scores weight listened minutes and completed plays, subtract a small skip penalty, and are stored under `preferences`. Playlist leading genre uses the songs actually identified and shows API coverage rather than pretending unknown tracks are classified.
+
+### Playlist insights
+
+Open any URL with a YouTube Music `list` parameter. The content script records currently materialized rows from the page's primary `ytmusic-playlist-shelf-renderer` only. Separate Suggestions, recommendation shelves, carousels, the queue, and automix content are excluded; results are also capped to the song count declared in the playlist header. YouTube Music virtualizes long lists, so scrolling through a long playlist lets MusicViz incrementally improve its snapshot. While that playlist plays, session time, plays, and skips are attributed to its own `byTrack` ledger. If YTM begins recommendations while retaining the old list URL, a complete snapshot is used to reject those songs from playlist analytics. Select **Playlist insights** for familiarity, listening time, skip rate, dominant genre, and song-by-song data.
+
+### Skip measurement
+
+A session receives at most one skip. MusicViz reports one when (1) the player changes songs before 30 seconds, (2) the YouTube Music **Next** button is clicked before the final five seconds, or (3) playback position drops by more than 15 seconds between observations, with a three-second cooldown. A normal position reset in the final five seconds is treated as a natural completion, not a skip. The service worker deduplicates overlapping signals with a per-session `skipCounted` flag.
+
+### Completion tracking
+
+Completion is no longer inferred from `listenTime ÷ ((plays + skips) × duration)`. Every session is registered when it starts and owns a live 0–1 completion ratio based on the greater of credited listening time and the highest observed media position. Only positive ratio deltas are accumulated, so heartbeats and alarms cannot double count. Natural `ended` events force 100%, reaching 90% increments `completedSessions`, skips preserve the percentage actually reached, and a same-track replay creates a fresh session. Daily and playlist `byTrack` ledgers store `sessions` and `completionTotal`, making filtered averages mathematically stable while a track is still playing.
+
+### Individual track tabs
+
+Click a history row or a playlist song. MusicViz opens a track tab with minutes listened, non-skipped plays, skips, session-based average completion, 90%-completion count, a 30-day chart, first/last played dates, and an automatic behavioral read. Playlist songs that have not been heard yet get a zero-state detail tab.
+
