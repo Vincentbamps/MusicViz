@@ -90,3 +90,9 @@ Completion is no longer inferred from `listenTime ÷ ((plays + skips) × duratio
 
 Click a history row or a playlist song. MusicViz opens a track tab with minutes listened, non-skipped plays, skips, session-based average completion, 90%-completion count, a 30-day chart, first/last played dates, and an automatic behavioral read. Playlist songs that have not been heard yet get a zero-state detail tab.
 
+## Settings
+
+The gear button replaces the old theme toggle and opens `popup.html?mode=settings` in a full browser tab. Settings are stored inside the existing `musicviz_data` object and update open YouTube Music/dashboard tabs immediately.
+
+Available controls include the master tracking switch, hidden-tab tracking, playlist attribution, skip detection, early-skip/position-jump/natural-end thresholds, heartbeat interval, MusicBrainz/Deezer enrichment and missing-genre retries, YouTube Music artwork, theme/system theme, animations, compact rows, album details, retention, default range, refresh speed, complete JSON backup, and a two-step red-framed data reset. Resetting removes listening and playlist analytics while preserving the configuration choices in the Settings panel itself.
+
