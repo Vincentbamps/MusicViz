@@ -96,3 +96,16 @@ The gear button replaces the old theme toggle and opens `popup.html?mode=setting
 
 Available controls include the master tracking switch, hidden-tab tracking, playlist attribution, skip detection, early-skip/position-jump/natural-end thresholds, heartbeat interval, MusicBrainz/Deezer enrichment and missing-genre retries, YouTube Music artwork, theme/system theme, animations, compact rows, album details, retention, default range, refresh speed, complete JSON backup, and a two-step red-framed data reset. Resetting removes listening and playlist analytics while preserving the configuration choices in the Settings panel itself.
 
+## Privacy and permissions
+
+| Permission | Why it is needed |
+| --- | --- |
+| `storage` | Persists the single `musicviz_data` object locally. |
+| `tabs` | Supports extension tab awareness and future-safe Chromium behavior. |
+| `alarms` | Keeps active-session time accurate when a background page's JavaScript timer is throttled. |
+| `https://music.youtube.com/*` | Lets the content observer run only on YouTube Music. |
+| `https://musicbrainz.org/*` | Looks up community artist and release genre metadata. |
+| `https://api.deezer.com/*` | Falls back to a matched album genre when MusicBrainz has no usable genre. |
+
+Listening events, timestamps, playlist snapshots, preferences, and aggregates remain in `chrome.storage.local`. For optional genre enrichment, MusicViz sends a normalized song title and artist to MusicBrainz and, only when needed, Deezer, then stores the returned public metadata locally. It does not send listening time, play/skip totals, playlist contents, browser identifiers, or credentials. Removing the extension removes its browser-profile data.
+
