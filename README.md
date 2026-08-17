@@ -127,3 +127,21 @@ totalSkips            All-time skips
 
 Track IDs are stable base-36 hashes of `lowercase(title) + "|||" + lowercase(artist)`. Genre comes from MusicBrainz community metadata or a Deezer album-genre fallback when available, with a local title/artist/album heuristic as the final offline/no-match fallback.
 
+## Project structure
+
+```text
+public/extension/
+  manifest.json
+  js/background.js
+  js/content.js
+  icons/icon16.png
+  icons/icon48.png
+  icons/icon128.png
+src/
+  App.tsx
+  main.tsx
+  index.css
+scripts/build-extension.mjs
+vite.config.ts
+```
+
