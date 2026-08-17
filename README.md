@@ -145,3 +145,12 @@ scripts/build-extension.mjs
 vite.config.ts
 ```
 
+## Useful scripts
+
+```bash
+npm run dev         # demo dashboard at a local Vite URL
+npm run typecheck   # strict TypeScript check
+npm run build:web   # single-file web dashboard only
+npm run build       # web build + MV3 popup + zip
+npm run package     # repackage an existing dist/index.html
+```
