@@ -109,3 +109,21 @@ Available controls include the master tracking switch, hidden-tab tracking, play
 
 Listening events, timestamps, playlist snapshots, preferences, and aggregates remain in `chrome.storage.local`. For optional genre enrichment, MusicViz sends a normalized song title and artist to MusicBrainz and, only when needed, Deezer, then stores the returned public metadata locally. It does not send listening time, play/skip totals, playlist contents, browser identifiers, or credentials. Removing the extension removes its browser-profile data.
 
+## Data model
+
+The canonical key is `musicviz_data`:
+
+```text
+tracks[trackId]       Per-song metadata and all-time aggregates
+daily[YYYY-MM-DD]     Daily totals plus per-track buckets
+playlists[id]         Playlist snapshots plus playlist-specific time/plays/skips
+preferences           Stored genre scores, leading genre, and API coverage
+currentSession        Active track, playlist context, timing, skip, and playback state
+lastUpdated           Last successful state write
+totalPlays            All-time completed plays
+totalListenTime       All-time listened seconds
+totalSkips            All-time skips
+```
+
+Track IDs are stable base-36 hashes of `lowercase(title) + "|||" + lowercase(artist)`. Genre comes from MusicBrainz community metadata or a Deezer album-genre fallback when available, with a local title/artist/album heuristic as the final offline/no-match fallback.
+
