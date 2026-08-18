@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -586,7 +587,8 @@ function NowPlayingCard({ track, session, onOpen, onCommand, canControl }: {
     : 0;
   const sessionSeconds = Math.max(0, session.listenTime + pendingSeconds);
   const observedPosition = Math.max(Number(session.maxPosition) || 0, sessionSeconds);
-  const progress = track.duration ? Math.min(100, observedPosition / track.duration * 100) : 0;
+  const displayPosition = track.duration ? Math.min(observedPosition, track.duration) : observedPosition;
+  const progress = track.duration ? Math.min(100, displayPosition / track.duration * 100) : 0;
   const color = GENRE_COLORS[track.genre] ?? GENRE_COLORS.Unknown;
   const metadataLabel = track.genreSource === 'musicbrainz' ? 'MusicBrainz'
     : track.genreSource === 'deezer' ? 'Deezer'
@@ -598,7 +600,7 @@ function NowPlayingCard({ track, session, onOpen, onCommand, canControl }: {
       <div className="now-playing-kicker"><span className="equalizer" aria-hidden="true"><i /><i /><i /></span><span>{session.active ? 'PLAYING NOW' : 'PAUSED'}</span>{session.playlistTitle && <b>{session.playlistTitle}</b>}</div>
       <h2>{track.title}</h2>
       <p>{track.artist}<span>·</span>{track.album}</p>
-      <div className="now-playing-progress"><span><i style={{ width: `${progress}%` }} /></span><b>{formatLongTime(sessionSeconds)}{track.duration ? ` / ${formatLongTime(track.duration)}` : ''}</b></div>
+      <div className="now-playing-progress"><span><i style={{ width: `${progress}%` }} /></span><b>{formatLongTime(displayPosition)}{track.duration ? ` / ${formatLongTime(track.duration)}` : ''}</b></div>
     </div>
     <div className="now-playing-facts">
       <span><small>Genre</small><b>{track.genre}</b></span>
@@ -615,6 +617,86 @@ function NowPlayingCard({ track, session, onOpen, onCommand, canControl }: {
       <button className="now-playing-open" onClick={() => onOpen(track)} aria-label={`Open details for ${track.title}`}><span>Track details</span><ChevronRight size={16} /></button>
     </div>
   </section>;
+}
+
+function DashboardDropdown({ label, value, options, onChange }: {
+  label: string;
+  value: string;
+  options: Array<{ value: string; label: string }>;
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const listboxId = useId();
+  const selectedIndex = Math.max(0, options.findIndex((option) => option.value === value));
+  const selected = options[selectedIndex] ?? options[0];
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  function focusOption(index: number) {
+    const bounded = (index + options.length) % options.length;
+    optionRefs.current[bounded]?.focus();
+  }
+
+  function openAndFocus(index = selectedIndex) {
+    setOpen(true);
+    window.requestAnimationFrame(() => focusOption(index));
+  }
+
+  function handleTriggerKey(event: React.KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      openAndFocus(event.key === 'ArrowDown' ? selectedIndex : selectedIndex - 1);
+    }
+  }
+
+  function handleOptionKey(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      focusOption(index + (event.key === 'ArrowDown' ? 1 : -1));
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      focusOption(event.key === 'Home' ? 0 : options.length - 1);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      setOpen(false);
+      rootRef.current?.querySelector<HTMLButtonElement>('.dashboard-select-trigger')?.focus();
+    }
+  }
+
+  return <div className={`dashboard-select ${open ? 'open' : ''}`} ref={rootRef}>
+    <span className="dashboard-select-label">{label}</span>
+    <button
+      type="button"
+      className="dashboard-select-trigger"
+      aria-label={`${label}: ${selected?.label ?? value}`}
+      aria-haspopup="listbox"
+      aria-expanded={open}
+      aria-controls={listboxId}
+      onClick={() => open ? setOpen(false) : openAndFocus()}
+      onKeyDown={handleTriggerKey}
+    ><span>{selected?.label ?? value}</span><ChevronRight size={14} aria-hidden="true" /></button>
+    {open && <div className="dashboard-select-menu" id={listboxId} role="listbox" aria-label={label}>
+      {options.map((option, index) => <button
+        type="button"
+        role="option"
+        aria-selected={option.value === value}
+        className={option.value === value ? 'selected' : ''}
+        key={option.value}
+        ref={(element) => { optionRefs.current[index] = element; }}
+        onKeyDown={(event) => handleOptionKey(event, index)}
+        onClick={() => { onChange(option.value); setOpen(false); }}
+      ><span>{option.label}</span>{option.value === value && <Check size={14} aria-hidden="true" />}</button>)}
+    </div>}
+  </div>;
 }
 
 function SettingSwitch({ checked, onChange, label, disabled = false }: {
@@ -1160,12 +1242,10 @@ export default function App() {
         </div>
 
         {view === 'overview' ? <div className="filter-group" aria-label="Overview filters">
-          <label htmlFor="range-filter"><span>Range</span><select id="range-filter" aria-label="Listening date range" value={range} onChange={(event) => setRange(Number(event.target.value) as RangeDays)}>
-            <option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option><option value={365}>365 days</option>
-          </select></label>
-          <label htmlFor="genre-filter"><span>Genre</span><select id="genre-filter" aria-label="Filter by genre" value={genre} onChange={(event) => setGenre(event.target.value)}>
-            {genres.map((item) => <option key={item}>{item}</option>)}
-          </select></label>
+          <DashboardDropdown label="Range" value={String(range)} onChange={(next) => setRange(Number(next) as RangeDays)} options={[
+            { value: '7', label: '7 days' }, { value: '30', label: '30 days' }, { value: '90', label: '90 days' }, { value: '365', label: '365 days' },
+          ]} />
+          <DashboardDropdown label="Genre" value={genre} onChange={setGenre} options={genres.map((item) => ({ value: item, label: item }))} />
         </div> : <div className="context-label" aria-label="Current section">
           {view === 'playlists' ? <ListMusic size={15} /> : <Music2 size={15} />}
           <span>{view === 'playlists' ? 'Playlist analysis' : 'Track detail'}</span>
@@ -1291,7 +1371,7 @@ export default function App() {
         <TrackView track={selectedTrack} state={state} onBack={() => setView(trackReturnView)} backLabel={trackReturnView === 'playlists' ? 'Back to playlist' : 'Back to overview'} onRetryGenre={() => void retryGenreLookup(selectedTrack.id)} tooltipStyle={tooltipStyle} />
       )}
 
-      <footer><span>MusicViz 1.6</span><span><i /> Stats stay local · genre metadata via MusicBrainz + Deezer</span><span>Background-safe tracking</span></footer>
+      <footer><span>MusicViz 1.7</span><span><i /> Stats stay local · genre metadata via MusicBrainz + Deezer</span><span>Background-safe tracking</span></footer>
     </main>
   );
 }
@@ -1352,7 +1432,7 @@ function PlaylistView({ state, selected, onSelect, onBack, onTrack }: {
       <section className="detail-hero playlist-hero">
         <div className="playlist-art"><ListMusic size={34} /></div>
         <div><span className="eyebrow">Automatic playlist read</span><h1>{selected.title}</h1><p>{selected.trackCount || selected.tracks.length} tracks · Last scanned {formatDate(selected.lastSeenAt)}</p></div>
-        <div className="insight-callout"><Sparkles size={16} /><span><strong>{Math.round(familiarity)}% familiar.</strong> {favorite ? `${favorite.title} is your most replayed track here.` : 'Listen to this playlist to unlock a stronger read.'}</span></div>
+        <div className="insight-callout"><Sparkles size={16} /><span><strong>{Math.round(familiarity)}% familiar.</strong> {favorite ? <><button className="insight-track-link" onClick={() => onTrack({ id: favorite.id, title: favorite.title, artist: favorite.artist, duration: favorite.duration, artworkUrl: favorite.artworkUrl })}>{favorite.title}</button> is your most replayed track here.</> : 'Listen to this playlist to unlock a stronger read.'}</span></div>
       </section>
       <section className="kpi-grid playlist-kpis">
         <KpiCard label="Known tracks" value={`${listened.length}/${selected.tracks.length}`} subline="heard from this playlist" icon={Library} tone="lime" />
