@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0 — 2026-08-18
+
+- Replace native range and genre selects with accessible custom dashboard menus.
+- Make the playlist familiarity favorite track open its detail page.
+- Hide popup scrollbars while keeping wheel, keyboard, and touch scrolling available.
+- Clamp Playing now progress labels to the detected track duration.
+
 ## 1.6.0 — 2026-08-18
 
 - Sort listening history newest-first with explicit order controls.
