@@ -71,3 +71,22 @@ Date: 2026-08-17
 - Verified no console or page errors in every tested view.
 - Existing session-based completion, hidden-tab tracking, API genre enrichment, and suggestion exclusion were retained.
 
+## Automated test matrix
+
+| View | Width × height | Theme | Horizontal overflow | Axe violations | Console errors |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Overview | 1440×900 | Dark | None | 0 | 0 |
+| Overview | 800×600 | Dark | None | 0 | 0 |
+| Overview | 720×800 | Dark | None | 0 | 0 |
+| Overview | 320×800 | Dark | None | 0 | 0 |
+| Overview | 800×600 | Light | None | 0 | 0 |
+| Playlist list/detail | 800×600 | Dark | None | 0 | 0 |
+| Playlist list/detail | 320×800 | Dark | None | 0 | 0 |
+| Track detail | 800×600 | Dark | None | 0 | 0 |
+| Track detail | 320×800 | Dark | None | 0 | 0 |
+| Settings | 1440×900 | Dark | None | 0 | 0 |
+| Settings | 800×700 | Dark | None | 0 | 0 |
+| Settings | 320×800 | Dark | None | 0 | 0 |
+| Empty profile | 800×600 | Dark | None | 0 | 0 |
+
+Automated accessibility checks used the complete Axe rule set plus WCAG 2 A/AA, WCAG 2.1 AA, and WCAG 2.2 AA tags. Automated testing cannot prove universal accessibility, but all machine-detectable violations in the tested dashboard states were resolved.
