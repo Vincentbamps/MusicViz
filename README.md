@@ -21,7 +21,7 @@ All analytics stay in `chrome.storage.local`. Optional genre enrichment sends on
 
 ### Use the packaged extension
 
-1. Go to the **Releases** tab on the right side of this GitHub repository page.
+1. Go to the [Releases](../../releases) section of this repository.
 2. Download and unzip `musicviz-extension.zip` from the latest release assets.
 3. Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`, `opera://extensions`).
 4. Enable **Developer mode** (toggle in the top-right corner).
