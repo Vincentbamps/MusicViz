@@ -14,3 +14,60 @@ Date: 2026-08-17
 - [Nielsen Norman Group — Contrast in Charts](https://www.nngroup.com/articles/contrast-charts/): use titles, contrast, and annotations to establish hierarchy and communicate the takeaway.
 - [Recharts accessibility guidance](https://github.com/recharts/recharts/wiki/Recharts-and-accessibility): use the accessibility layer and keyboard navigation without turning every point into a separate tab stop.
 
+## Defects found and resolved
+
+### Layout and responsive behavior
+
+- Corrected the extension popup from 820 px to Chrome's supported 800 px maximum.
+- Fixed a circular `max-width: 100vw` sizing rule that let Chrome's initially narrow popup viewport clamp the dashboard before auto-sizing. Popup-only selectors now advertise an intrinsic fixed 800 px width, while full-tab mode explicitly releases it.
+- Added a one-click Full dashboard action for users who want the analytics canvas wider than Chrome permits an action popup.
+- Verified `scrollWidth === clientWidth` at 1440, 800, 720, and 320 CSS-pixel viewports.
+- Reworked the track table to hide secondary columns at narrow widths without horizontal scrolling.
+- Fixed the top-artists chart overflowing its panel at the 800 px popup breakpoint.
+- Fixed playlist-row chevrons wrapping onto a second row on 320 px layouts.
+- Allowed long playlist titles to wrap on mobile rather than being irreversibly truncated.
+- Added resilient min-width and text-ellipsis rules to track, artist, playlist, and navigation labels.
+
+### Navigation and wayfinding
+
+- Removed an inaccessible nested close action from the dynamic track tab.
+- Added an independent, labeled, keyboard-accessible track-tab close button.
+- Track details now return to the originating playlist when opened from a playlist, and to Overview when opened from history.
+- Overview-only range and genre filters are replaced by a clear contextual section label in Playlist and Track views, eliminating controls that appeared global but did not affect those views.
+- Added `aria-current` to active navigation sections.
+
+### Tables and search
+
+- Added a real table caption, column scopes, and `aria-sort` state.
+- Enlarged sortable header controls to valid pointer targets.
+- Replaced focusable table rows with explicit, labeled track-open buttons while retaining whole-row pointer behavior.
+- Added a persistent accessible label to search, plus a keyboard-accessible clear-search button.
+- Added polite live announcements for result counts, refresh completion, and CSV export.
+- CSV download URLs are now revoked after dispatch rather than synchronously, avoiding intermittent cancelled downloads.
+
+### Accessibility and visual clarity
+
+- Raised dark- and light-theme muted text contrast; both themes pass automated WCAG AA contrast checks.
+- Increased microcopy, metadata, table, and legend sizes.
+- Added a 3 px high-contrast `:focus-visible` treatment.
+- Ensured every interactive control has a discernible accessible name, including icon-only install/export/status controls.
+- Ensured all visible interactive targets meet or exceed 24 × 24 CSS pixels.
+- Added chart accessibility layers, semantic labels, legends, and screen-reader summaries.
+- Preserved non-color values for completion, skips, chart series, genres, and recording status.
+- Preserved reduced-motion behavior.
+
+### Settings and destructive actions
+
+- Replaced the popup theme toggle with a labeled gear button that opens a dedicated full-width Settings tab.
+- Added functional controls for appearance, tracking, background behavior, playlist attribution, skip thresholds, heartbeat frequency, API enrichment, artwork, retention, refresh cadence, and defaults.
+- Added a complete JSON backup action before destructive controls.
+- Placed Reset listening data at the bottom in a two-pixel red danger frame with an explicit second confirmation; reset preserves settings while deleting analytics.
+- Verified the settings layout, target sizes, focus behavior, contrast, persistence, dependent disabled states, and zero horizontal overflow at 1440, 800, and 320 px.
+
+### State and edge cases
+
+- Tested empty history and empty playlist states.
+- Tested live search, clear search, sorting, pagination, theme switching, track open/close, playlist-to-track back navigation, and contextual filters.
+- Verified no console or page errors in every tested view.
+- Existing session-based completion, hidden-tab tracking, API genre enrichment, and suggestion exclusion were retained.
+
