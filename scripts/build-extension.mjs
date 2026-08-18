@@ -49,7 +49,8 @@ function makeMv3Popup(singleFileHtml) {
   html.musicviz-full,
   html.musicviz-full body,
   html.musicviz-full #root { width: 100%; min-width: 0; max-width: none; }
-  body { overflow-x: hidden; overflow-y: auto; }
+  body { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; -ms-overflow-style: none; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar { width: 0; height: 0; display: none; }
 </style>`;
   let html = singleFileHtml.replace('</head>', `${popupSizing}\n</head>`);
   let bundledModule = '';

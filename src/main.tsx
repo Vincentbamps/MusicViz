@@ -10,6 +10,8 @@ const pageMode = new URLSearchParams(window.location.search).get('mode');
 if (pageMode === 'full' || pageMode === 'settings') {
   document.documentElement.classList.add('musicviz-full');
   document.title = pageMode === 'settings' ? 'MusicViz — Settings' : 'MusicViz — Full Dashboard';
+} else {
+  document.documentElement.classList.add('musicviz-popup');
 }
 
 const root = document.getElementById('root');
