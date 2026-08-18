@@ -72,6 +72,14 @@ body,
   overflow-x: hidden;
 }
 
+.musicviz-popup,
+.musicviz-popup body {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.musicviz-popup::-webkit-scrollbar,
+.musicviz-popup body::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
 body {
   min-width: 320px;
   min-height: 100vh;
@@ -226,39 +234,33 @@ button:disabled {
   font-weight: 750;
 }
 
-.filter-group label {
+.dashboard-select {
   position: relative;
   display: flex;
+  min-width: 138px;
   height: 36px;
   align-items: center;
-  gap: 7px;
-  padding: 0 8px 0 11px;
+  gap: 8px;
+  padding-left: 11px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
-
-.filter-group label > span {
-  color: var(--muted-2);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.filter-group select {
-  width: auto;
-  max-width: 105px;
-  height: 34px;
-  min-height: 34px;
-  padding: 0 17px 0 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 700;
-  outline: none;
-}
+.dashboard-select:nth-child(2) { min-width: 158px; }
+.dashboard-select.open { z-index: 80; border-color: var(--border-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 10%, transparent); }
+.dashboard-select-label { flex: 0 0 auto; color: var(--muted-2); font-size: 9px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
+.dashboard-select-trigger { display: flex; min-width: 0; height: 34px; flex: 1 1 auto; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px 0 0; border: 0; background: transparent; color: var(--text); cursor: pointer; font-size: 11px; font-weight: 800; }
+.dashboard-select-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-select-trigger svg { flex: 0 0 auto; color: var(--muted); transform: rotate(90deg); transition: transform 140ms ease; }
+.dashboard-select.open .dashboard-select-trigger svg { transform: rotate(-90deg); }
+.dashboard-select-menu { position: absolute; top: calc(100% + 7px); right: 0; left: 0; min-width: 178px; max-height: 278px; overflow-y: auto; padding: 5px; border: 1px solid var(--border-strong); border-radius: 11px; background: var(--tooltip-bg); box-shadow: 0 16px 42px rgb(0 0 0 / 28%); scrollbar-width: none; }
+.dashboard-select-menu::-webkit-scrollbar { display: none; }
+.dashboard-select-menu button { display: flex; width: 100%; min-height: 34px; align-items: center; justify-content: space-between; gap: 10px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; font-size: 10px; font-weight: 700; text-align: left; }
+.dashboard-select-menu button:hover,
+.dashboard-select-menu button:focus-visible { background: var(--surface-hover); color: var(--text); }
+.dashboard-select-menu button.selected { background: color-mix(in srgb, var(--lime) 10%, var(--surface-soft)); color: var(--text); }
+.dashboard-select-menu button.selected svg { color: var(--lime); }
 
 .header-actions {
   display: flex;
@@ -1150,6 +1152,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .insight-callout { z-index: 1; max-width: 310px; margin-left: auto; color: var(--purple); }
 .insight-callout span { color: var(--muted); font-size: 10px; line-height: 1.45; }
 .insight-callout strong { color: var(--text); }
+.insight-track-link { display: inline; min-height: 24px; padding: 0 2px; border: 0; border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; font: inherit; font-weight: 800; text-decoration: underline; text-decoration-color: var(--purple); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.insight-track-link:hover { color: var(--purple); }
 
 .playlist-artists-panel { margin-bottom: 10px; padding-bottom: 10px; }
 .playlist-artists-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; }
@@ -1307,8 +1311,9 @@ footer i { width: 5px; height: 5px; border-radius: 999px; background: var(--lime
   .topbar { flex-wrap: wrap; gap: 9px; }
   .filter-group,
   .context-label { order: 3; width: 100%; }
-  .filter-group label { flex: 1; }
-  .filter-group select { width: 100%; max-width: none; }
+  .dashboard-select { min-width: 0; flex: 1 1 0; }
+  .dashboard-select:nth-child(2) { min-width: 0; }
+  .dashboard-select-menu { min-width: 100%; }
   .chart-grid { grid-template-columns: 1fr; }
   .trend-panel, .genre-panel, .artists-panel { grid-column: auto; }
   .genre-panel { height: 310px; }
@@ -1403,7 +1408,9 @@ footer i { width: 5px; height: 5px; border-radius: 999px; background: var(--lime
 @media (max-width: 430px) {
   .table-tools { align-items: stretch; flex-direction: column; }
   .history-order select, .table-tools .search-box { width: 100%; }
-  .filter-group label > span { display: none; }
+  .dashboard-select-label { display: none; }
+  .dashboard-select { padding-left: 9px; }
+  .dashboard-select-trigger { padding-right: 4px; }
   th:nth-child(5), td:nth-child(5),
   th:nth-child(7), td:nth-child(7) { display: none; }
   th:nth-child(2) { width: 50%; }
