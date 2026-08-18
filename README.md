@@ -21,12 +21,13 @@ All analytics stay in `chrome.storage.local`. Optional genre enrichment sends on
 
 ### Use the packaged extension
 
-1. Download and unzip `musicviz-extension.zip`.
-2. Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`, `opera://extensions`).
-3. Enable **Developer mode**.
-4. Select **Load unpacked** and choose the extracted `extension` folder.
-5. Reload any open YouTube Music tab.
-6. Play music and open MusicViz from the toolbar.
+1. Go to the **Releases** tab on the right side of this GitHub repository page.
+2. Download and unzip `musicviz-extension.zip` from the latest release assets.
+3. Open `chrome://extensions` (or `edge://extensions`, `brave://extensions`, `opera://extensions`).
+4. Enable **Developer mode** (toggle in the top-right corner).
+5. Select **Load unpacked** and choose the extracted `extension` folder.
+6. Reload any open YouTube Music tab.
+7. Play music and open MusicViz from your browser toolbar.
 
 ### Build from source
 
