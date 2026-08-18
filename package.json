@@ -3,7 +3,17 @@
   "private": true,
   "version": "1.6.0",
   "type": "module",
-  "description": "A privacy-first, local-only YouTube Music listening analytics extension.",
+  "description": "A privacy-first YouTube Music listening analytics extension.",
+  "author": "Vincent Bamps",
+  "license": "MIT",
+  "homepage": "https://github.com/Vincentbamps/MusicViz#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Vincentbamps/MusicViz.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Vincentbamps/MusicViz/issues"
+  },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build:web": "vite build",
