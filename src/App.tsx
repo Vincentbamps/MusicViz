@@ -41,7 +41,7 @@ import {
   Headphones,
   Info,
   Library,
-  ListMusic,
+  ListVideo,
   Maximize2,
   Moon,
   Music2,
@@ -59,6 +59,7 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  Upload,
   X,
   type LucideProps,
 } from 'lucide-react';
@@ -114,8 +115,9 @@ interface Track {
   artworkUrl?: string;
   genre: string;
   genres?: string[];
-  genreSource?: 'musicbrainz' | 'deezer' | 'heuristic';
+  genreSource?: 'musicbrainz' | 'deezer' | 'manual' | 'heuristic';
   genreLookupStatus?: string;
+  metadataOverridden?: boolean;
   genreLookupVersion?: number;
   genreFetchedAt?: number;
   genreConfidence?: number;
@@ -259,6 +261,10 @@ function createEmptyState(): MusicVizState {
     totalListenTime: 0,
     totalSkips: 0,
   };
+}
+
+function isRealPlaylistId(id: string): boolean {
+  return /^PL[\w-]+$/i.test(id);
 }
 
 function localDayKey(timestamp = Date.now()): string {
@@ -728,22 +734,25 @@ function SettingRow({ title, description, children, disabled = false }: {
   </div>;
 }
 
-function SettingsView({ state, onChange, onReset, onRetryGenres, onExport, onOpenDashboard, notice }: {
+function SettingsView({ state, onChange, onReset, onRetryGenres, onExport, onImport, onOpenDashboard, notice }: {
   state: MusicVizState;
   onChange: (patch: Partial<MusicVizSettings>) => Promise<void>;
   onReset: () => Promise<void>;
   onRetryGenres: () => Promise<void>;
   onExport: () => void;
+  onImport: (file: File) => Promise<void>;
   onOpenDashboard: () => void;
   notice: string;
 }) {
   const [saving, setSaving] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
   const settings = state.settings;
   const storageSize = new Blob([JSON.stringify(state)]).size;
-  const missingGenreCount = Object.values(state.tracks).filter((track) =>
-    track.genreLookupStatus !== 'complete' || (track.genreSource !== 'musicbrainz' && track.genreSource !== 'deezer')).length;
+  const missingGenreCount = Object.values(state.tracks)
+    .filter((track) => track.genreSource !== 'manual' && !track.metadataOverridden)
+    .filter((track) => track.genreLookupStatus !== 'complete' || (track.genreSource !== 'musicbrainz' && track.genreSource !== 'deezer')).length;
 
   async function update(patch: Partial<MusicVizSettings>) {
     setSaving(true);
@@ -773,7 +782,7 @@ function SettingsView({ state, onChange, onReset, onRetryGenres, onExport, onOpe
       <section className="settings-summary" aria-label="Stored data summary">
         <div><Music2 size={17} /><span><strong>{Object.keys(state.tracks).length}</strong><small>tracks</small></span></div>
         <div><BarChart3 size={17} /><span><strong>{Object.keys(state.daily).length}</strong><small>daily records</small></span></div>
-        <div><ListMusic size={17} /><span><strong>{Object.keys(state.playlists).length}</strong><small>playlists</small></span></div>
+        <div><ListVideo size={17} /><span><strong>{Object.values(state.playlists).filter((playlist) => isRealPlaylistId(playlist.id)).length}</strong><small>playlists</small></span></div>
         <div><Database size={17} /><span><strong>{storageSize < 1024 ? `${storageSize} B` : `${(storageSize / 1024).toFixed(1)} KB`}</strong><small>local storage</small></span></div>
       </section>
 
@@ -811,7 +820,7 @@ function SettingsView({ state, onChange, onReset, onRetryGenres, onExport, onOpe
         <SettingRow title="History retention" description="Automatically prune daily aggregates older than this period."><select aria-label="History retention" value={settings.retentionDays} onChange={(event) => void update({ retentionDays: Number(event.target.value) as 30 | 90 | 180 | 365 })}><option value={30}>30 days</option><option value={90}>90 days</option><option value={180}>180 days</option><option value={365}>365 days</option></select></SettingRow>
         <SettingRow title="Default dashboard range" description="Range selected when MusicViz opens a new dashboard session."><select aria-label="Default dashboard range" value={settings.defaultRange} onChange={(event) => void update({ defaultRange: Number(event.target.value) as RangeDays })}><option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option><option value={365}>365 days</option></select></SettingRow>
         <SettingRow title="Dashboard refresh" description="Fallback refresh interval; storage changes still appear immediately."><select aria-label="Dashboard refresh interval" value={settings.dashboardRefreshSeconds} onChange={(event) => void update({ dashboardRefreshSeconds: Number(event.target.value) as 10 | 30 | 60 })}><option value={10}>Every 10 seconds</option><option value={30}>Every 30 seconds</option><option value={60}>Every minute</option></select></SettingRow>
-        <SettingRow title="Export complete backup" description="Download tracks, playlists, daily history, preferences, and settings as JSON."><button className="settings-secondary-button" onClick={onExport}><Download size={15} /> Export JSON</button></SettingRow>
+        <SettingRow title="Import or export MusicViz data" description="Move tracks, playlists, daily history, preferences, and settings between browsers."><div className="data-transfer-buttons"><button className="settings-secondary-button" onClick={() => importInputRef.current?.click()}><Upload size={15} /> Import JSON</button><button className="settings-secondary-button" onClick={onExport}><Download size={15} /> Export JSON</button><input ref={importInputRef} className="sr-only" type="file" accept="application/json,.json" aria-label="Import MusicViz JSON backup" onChange={(event) => { const file = event.target.files?.[0]; if (file) void onImport(file).catch(() => undefined).finally(() => { event.target.value = ''; }); }} /></div></SettingRow>
       </section>
 
       <section className="danger-zone" aria-labelledby="danger-title">
@@ -878,6 +887,25 @@ export default function App() {
     if (response?.state) setState(normalizeState(response.state));
     announce(response?.queued ? 'Genre lookup queued using MusicBrainz and Deezer' : response?.error || 'Could not retry genre lookup');
   }, [announce]);
+
+  const saveMetadataOverride = useCallback(async (trackId: string, values: { title: string; artist: string; genre: string }) => {
+    if (hasExtensionStorage()) {
+      const response = await sendExtensionMessage<{ ok: boolean; saved?: boolean; state?: MusicVizState; error?: string }>({
+        type: 'OVERRIDE_METADATA',
+        payload: { trackId, ...values },
+      });
+      if (!response?.saved || !response.state) throw new Error(response?.error || 'Could not save metadata');
+      setState(normalizeState(response.state));
+    } else {
+      const track = state.tracks[trackId];
+      if (!track) throw new Error('Track not found');
+      const updated: Track = { ...track, ...values, genreSource: 'manual', genreLookupStatus: 'manual', metadataOverridden: true, genres: [values.genre.toLowerCase()] };
+      const nextState = { ...state, tracks: { ...state.tracks, [trackId]: updated }, lastUpdated: Date.now() };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+      setState(nextState);
+    }
+    announce('Track metadata override saved');
+  }, [announce, state]);
 
   const retryMissingGenres = useCallback(async () => {
     if (!hasExtensionStorage()) {
@@ -1075,7 +1103,7 @@ export default function App() {
     const artists = new Map<string, number>();
     rows.forEach(({ track, metrics }) => artists.set(track.artist, (artists.get(track.artist) ?? 0) + metrics.plays));
     return Array.from(artists, ([artist, plays]) => ({ artist, plays }))
-      .sort((a, b) => b.plays - a.plays).slice(0, 8).reverse();
+      .sort((a, b) => b.plays - a.plays).slice(0, 8);
   }, [rows]);
 
   const filteredRows = useMemo(() => {
@@ -1179,6 +1207,7 @@ export default function App() {
     const anchor = document.createElement('a');
     anchor.href = url;
     anchor.download = `musicviz-backup-${localDayKey()}.json`;
+    anchor.hidden = true;
     document.body.appendChild(anchor);
     anchor.click();
     announce('Exported a complete MusicViz JSON backup');
@@ -1186,6 +1215,33 @@ export default function App() {
       anchor.remove();
       URL.revokeObjectURL(url);
     }, 1_000);
+  }
+
+  async function importRawData(file: File) {
+    try {
+      const parsed = JSON.parse(await file.text()) as unknown;
+      if (!parsed || typeof parsed !== 'object' || !(parsed as Partial<MusicVizState>).tracks || !(parsed as Partial<MusicVizState>).daily) {
+        throw new Error('This is not a valid MusicViz backup');
+      }
+      if (hasExtensionStorage()) {
+        const response = await sendExtensionMessage<{ ok: boolean; imported?: boolean; state?: MusicVizState; error?: string }>({
+          type: 'IMPORT_DATA',
+          payload: { data: parsed },
+        });
+        if (!response?.imported || !response.state) throw new Error(response?.error || 'Import failed');
+        setState(normalizeState(response.state));
+      } else {
+        const imported = normalizeState(parsed);
+        imported.currentSession = null;
+        imported.lastUpdated = Date.now();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(imported));
+        setState(imported);
+      }
+      announce(`Imported MusicViz data from ${file.name}`);
+    } catch (error) {
+      announce(error instanceof Error ? error.message : 'Could not import this backup');
+      throw error;
+    }
   }
 
   function exportCsv() {
@@ -1199,6 +1255,7 @@ export default function App() {
     const anchor = document.createElement('a');
     anchor.href = url;
     anchor.download = `musicviz-${localDayKey()}-${range}d.csv`;
+    anchor.hidden = true;
     document.body.appendChild(anchor);
     anchor.click();
     announce(`Exported ${filteredRows.length} filtered track${filteredRows.length === 1 ? '' : 's'} to CSV`);
@@ -1228,6 +1285,7 @@ export default function App() {
       onReset={resetListeningData}
       onRetryGenres={retryMissingGenres}
       onExport={exportRawData}
+      onImport={importRawData}
       onOpenDashboard={() => window.location.assign(hasExtensionStorage() ? './popup.html?mode=full' : './?mode=full')}
       notice={notice}
     />;
@@ -1247,7 +1305,7 @@ export default function App() {
           ]} />
           <DashboardDropdown label="Genre" value={genre} onChange={setGenre} options={genres.map((item) => ({ value: item, label: item }))} />
         </div> : <div className="context-label" aria-label="Current section">
-          {view === 'playlists' ? <ListMusic size={15} /> : <Music2 size={15} />}
+          {view === 'playlists' ? <ListVideo size={15} /> : <Music2 size={15} />}
           <span>{view === 'playlists' ? 'Playlist analysis' : 'Track detail'}</span>
         </div>}
 
@@ -1271,7 +1329,7 @@ export default function App() {
 
       <nav className="view-tabs" aria-label="Dashboard sections">
         <button className={view === 'overview' ? 'active' : ''} aria-current={view === 'overview' ? 'page' : undefined} onClick={() => setView('overview')}><BarChart3 size={15} /> Overview</button>
-        <button className={view === 'playlists' ? 'active' : ''} aria-current={view === 'playlists' ? 'page' : undefined} onClick={() => setView('playlists')}><ListMusic size={15} /> Playlist insights <b aria-label={`${Object.keys(state.playlists).length} scanned playlists`}>{Object.keys(state.playlists).length}</b></button>
+        <button className={view === 'playlists' ? 'active' : ''} aria-current={view === 'playlists' ? 'page' : undefined} onClick={() => setView('playlists')}><ListVideo size={15} /> Playlist insights <b aria-label={`${Object.values(state.playlists).filter((playlist) => isRealPlaylistId(playlist.id)).length} scanned playlists`}>{Object.values(state.playlists).filter((playlist) => isRealPlaylistId(playlist.id)).length}</b></button>
         {selectedTrack && <div className={`track-tab-group ${view === 'track' ? 'active' : ''}`}>
           <button className="track-tab" aria-current={view === 'track' ? 'page' : undefined} onClick={() => setView('track')}><Music2 size={15} /> <span>{selectedTrack.title}</span></button>
           <button className="track-tab-close" onClick={closeTrack} aria-label={`Close ${selectedTrack.title} track tab`} title="Close track tab"><X size={13} /></button>
@@ -1314,16 +1372,16 @@ export default function App() {
             <article className="panel genre-panel">
               <div className="panel-heading"><div><span className="eyebrow">Taste map</span><h2>Genre mix</h2></div><small>{Math.round(state.preferences.apiCoverage * 100)}% API MATCHED</small></div>
               <p className="sr-only">Your leading genre in this view is {topGenre}. {Math.round(state.preferences.apiCoverage * 100)} percent of library tracks have API genre metadata.</p>
-              {genreData.length ? <div className="donut-layout"><div className="donut-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart accessibilityLayer aria-label={`Genre distribution; leading genre is ${topGenre}`}><Pie data={genreData} dataKey="value" nameKey="name" innerRadius="67%" outerRadius="92%" paddingAngle={2} stroke="none">
+              {genreData.length ? <div className="donut-layout"><div className="donut-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart accessibilityLayer aria-label={`Genre distribution; leading genre is ${topGenre}`}><Pie data={genreData} dataKey="value" nameKey="name" innerRadius="67%" outerRadius="92%" paddingAngle={2} stroke="none" style={{ cursor: 'pointer' }} onClick={(entry) => { if (entry?.name) setGenre(String(entry.name)); }}>
                 {genreData.map((entry) => <Cell key={entry.name} fill={GENRE_COLORS[entry.name] ?? GENRE_COLORS.Unknown} />)}
               </Pie><Tooltip contentStyle={tooltipStyle} /></PieChart></ResponsiveContainer><div className="donut-center"><span>TOP GENRE</span><strong>{topGenre}</strong></div></div>
-              <div className="genre-legend">{genreData.slice(0, 6).map((item) => <div key={item.name}><i style={{ background: GENRE_COLORS[item.name] ?? GENRE_COLORS.Unknown }} /><span>{item.name}</span><b>{Math.round(item.value / genreData.reduce((sum, value) => sum + value.value, 0) * 100)}%</b></div>)}</div></div>
+              <div className="genre-legend">{genreData.slice(0, 6).map((item) => <button type="button" aria-label={`Filter dashboard by ${item.name}`} onClick={() => setGenre(item.name)} key={item.name}><i style={{ background: GENRE_COLORS[item.name] ?? GENRE_COLORS.Unknown }} /><span>{item.name}</span><b>{Math.round(item.value / genreData.reduce((sum, value) => sum + value.value, 0) * 100)}%</b></button>)}</div></div>
               : <EmptyState icon={Sparkles} title="Your mix is waiting">Genre estimates appear as tracks are detected.</EmptyState>}
             </article>
 
             <article className="panel artists-panel">
               <div className="panel-heading"><div><span className="eyebrow">Heavy rotation</span><h2>Top artists</h2></div><small>BY PLAYS</small></div>
-              <p className="sr-only">{artistData.length ? `${artistData.at(-1)?.artist} is the most-played artist in this view.` : 'No artist ranking is available yet.'}</p>
+              <p className="sr-only">{artistData.length ? `${artistData[0]?.artist} is the most-played artist in this view.` : 'No artist ranking is available yet.'}</p>
               {artistData.some((item) => item.plays) ? <div className="chart-wrap artist-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={artistData} accessibilityLayer aria-label="Top eight artists ranked by plays" layout="vertical" margin={{ top: 4, right: 18, left: 8, bottom: 0 }}>
                 <XAxis type="number" hide /><YAxis dataKey="artist" type="category" width={110} tickLine={false} axisLine={false} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
                 <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--surface-hover)' }} />
@@ -1336,9 +1394,9 @@ export default function App() {
             <div className="table-toolbar">
               <div><span className="eyebrow">Track ledger</span><h2>Listening history</h2><small>{filteredRows.length} track{filteredRows.length === 1 ? '' : 's'} in view</small></div>
               <div className="table-tools">
-                <label className="history-order"><span className="sr-only">Listening history order</span><select aria-label="Listening history order" value={`${sortKey}:${sortDirection}`} onChange={(event) => { const [key, direction] = event.target.value.split(':') as [SortKey, SortDirection]; setSortKey(key); setSortDirection(direction); }}>
-                  <option value="lastPlayedAt:desc">Newest first</option><option value="lastPlayedAt:asc">Oldest first</option><option value="plays:desc">Most played</option><option value="plays:asc">Least played</option><option value="listenTime:desc">Most listened</option><option value="listenTime:asc">Least listened</option><option value="completion:desc">Highest completion</option><option value="completion:asc">Lowest completion</option><option value="skips:desc">Most skipped</option><option value="skips:asc">Least skipped</option><option value="title:asc">Title A–Z</option><option value="title:desc">Title Z–A</option><option value="genre:asc">Genre A–Z</option><option value="genre:desc">Genre Z–A</option>
-                </select></label>
+                <div className="history-order"><DashboardDropdown label="Order" value={`${sortKey}:${sortDirection}`} onChange={(next) => { const [key, direction] = next.split(':') as [SortKey, SortDirection]; setSortKey(key); setSortDirection(direction); }} options={[
+                  { value: 'lastPlayedAt:desc', label: 'Newest first' }, { value: 'lastPlayedAt:asc', label: 'Oldest first' }, { value: 'plays:desc', label: 'Most played' }, { value: 'plays:asc', label: 'Least played' }, { value: 'listenTime:desc', label: 'Most listened' }, { value: 'listenTime:asc', label: 'Least listened' }, { value: 'completion:desc', label: 'Highest completion' }, { value: 'completion:asc', label: 'Lowest completion' }, { value: 'skips:desc', label: 'Most skipped' }, { value: 'skips:asc', label: 'Least skipped' }, { value: 'title:asc', label: 'Title A–Z' }, { value: 'title:desc', label: 'Title Z–A' }, { value: 'genre:asc', label: 'Genre A–Z' }, { value: 'genre:desc', label: 'Genre Z–A' },
+                ]} /></div>
                 <div className="search-box"><Search size={15} aria-hidden="true" /><label className="sr-only" htmlFor="track-search">Search listening history</label><input id="track-search" aria-label="Search listening history" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tracks, artists, albums…" />{search && <button className="search-clear" onClick={() => setSearch('')} aria-label="Clear track search" title="Clear search"><X size={14} /></button>}</div>
               </div>
             </div>
@@ -1368,10 +1426,10 @@ export default function App() {
       )}
 
       {view === 'track' && selectedTrack && (
-        <TrackView track={selectedTrack} state={state} onBack={() => setView(trackReturnView)} backLabel={trackReturnView === 'playlists' ? 'Back to playlist' : 'Back to overview'} onRetryGenre={() => void retryGenreLookup(selectedTrack.id)} tooltipStyle={tooltipStyle} />
+        <TrackView track={selectedTrack} state={state} onBack={() => setView(trackReturnView)} backLabel={trackReturnView === 'playlists' ? 'Back to playlist' : 'Back to overview'} onRetryGenre={() => void retryGenreLookup(selectedTrack.id)} onOverrideMetadata={(values) => saveMetadataOverride(selectedTrack.id, values)} tooltipStyle={tooltipStyle} />
       )}
 
-      <footer><span>MusicViz 1.7</span><span><i /> Stats stay local · genre metadata via MusicBrainz + Deezer</span><span>Background-safe tracking</span></footer>
+      <footer><span>MusicViz 1.8</span><span><i /> Stats stay local · genre metadata via MusicBrainz + Deezer</span><span>Background-safe tracking</span></footer>
     </main>
   );
 }
@@ -1383,7 +1441,9 @@ function PlaylistView({ state, selected, onSelect, onBack, onTrack }: {
   onBack: () => void;
   onTrack: (track: PlaylistTrack) => void;
 }) {
-  const playlists = Object.values(state.playlists).sort((a, b) => b.lastSeenAt - a.lastSeenAt);
+  const playlists = Object.values(state.playlists)
+    .filter((playlist) => isRealPlaylistId(playlist.id))
+    .sort((a, b) => b.lastSeenAt - a.lastSeenAt);
 
   if (selected) {
     const known = selected.tracks.map((item) => ({ item, track: state.tracks[item.id] })).filter((entry) => entry.track);
@@ -1430,7 +1490,7 @@ function PlaylistView({ state, selected, onSelect, onBack, onTrack }: {
     return <div className="view-content playlist-detail">
       <button className="back-button" onClick={onBack}><ArrowLeft size={15} /> All playlists</button>
       <section className="detail-hero playlist-hero">
-        <div className="playlist-art"><ListMusic size={34} /></div>
+        <div className="playlist-art"><ListVideo size={34} /></div>
         <div><span className="eyebrow">Automatic playlist read</span><h1>{selected.title}</h1><p>{selected.trackCount || selected.tracks.length} tracks · Last scanned {formatDate(selected.lastSeenAt)}</p></div>
         <div className="insight-callout"><Sparkles size={16} /><span><strong>{Math.round(familiarity)}% familiar.</strong> {favorite ? <><button className="insight-track-link" onClick={() => onTrack({ id: favorite.id, title: favorite.title, artist: favorite.artist, duration: favorite.duration, artworkUrl: favorite.artworkUrl })}>{favorite.title}</button> is your most replayed track here.</> : 'Listen to this playlist to unlock a stronger read.'}</span></div>
       </section>
@@ -1460,7 +1520,7 @@ function PlaylistView({ state, selected, onSelect, onBack, onTrack }: {
           const playlistMetric = track ? metricFor(track) : { plays: 0, listenTime: 0, skips: 0 };
           const heardHere = Boolean(playlistMetric.plays || playlistMetric.listenTime || playlistMetric.skips);
           return <button key={`${item.id}-${index}`} onClick={() => onTrack(item)}><span className="playlist-index">{String(index + 1).padStart(2, '0')}</span><Artwork artworkUrl={item.artworkUrl || track?.artworkUrl} color={GENRE_COLORS[track?.genre ?? 'Unknown']} className="mini-art" iconSize={14} /><span className="playlist-track-copy"><strong>{item.title}</strong><small>{item.artist}</small></span>{track && heardHere ? <><span className="playlist-metric">{playlistMetric.plays}<small>playlist plays</small></span><span className="playlist-metric">{formatHours(playlistMetric.listenTime)}<small>in playlist</small></span><span className="heard-mark"><Check size={13} /> Heard</span></> : <span className="unheard-mark">Not heard here yet</span>}<ChevronRight size={15} /></button>;
-        })}</div> : <EmptyState icon={ListMusic} title="Playlist detected, tracks still loading">Scroll through the opened playlist in YouTube Music; MusicViz will capture virtualized rows as they appear.</EmptyState>}
+        })}</div> : <EmptyState icon={ListVideo} title="Playlist detected, tracks still loading">Scroll through the opened playlist in YouTube Music; MusicViz will capture virtualized rows as they appear.</EmptyState>}
       </section>
     </div>;
   }
@@ -1473,23 +1533,51 @@ function PlaylistView({ state, selected, onSelect, onBack, onTrack }: {
       const time = playlist.totalListenTime ?? listened.reduce((sum, track) => sum + track.totalListenTime, 0);
       const familiarity = playlist.tracks.length ? listened.length / playlist.tracks.length * 100 : 0;
       return <button className="playlist-card" key={playlist.id} onClick={() => onSelect(playlist)}>
-        <div className="playlist-cover"><span /><ListMusic size={25} /></div>
+        <div className="playlist-cover"><span /><ListVideo size={25} /></div>
         <div className="playlist-card-copy"><span className="eyebrow">AUTO-SCANNED</span><h2>{playlist.title}</h2><p>{playlist.trackCount || playlist.tracks.length} tracks · {formatHours(time)} listened</p><div className="familiarity"><span><i style={{ width: `${familiarity}%` }} /></span><b>{Math.round(familiarity)}% familiar</b></div></div>
         <ChevronRight size={18} />
       </button>;
-    })}</section> : <section className="panel large-empty"><EmptyState icon={ListMusic} title="No playlists scanned yet">Open any playlist at music.youtube.com. MusicViz observes its loaded rows and adds an automatic insight card here—without uploading its contents.</EmptyState></section>}
+    })}</section> : <section className="panel large-empty"><EmptyState icon={ListVideo} title="No playlists scanned yet">Open any playlist at music.youtube.com. MusicViz observes its loaded rows and adds an automatic insight card here—without uploading its contents.</EmptyState></section>}
     <aside className="how-it-works"><Info size={16} /><div><strong>How playlist scanning works</strong><p>YouTube Music virtualizes long lists. MusicViz updates a playlist snapshot as rows load, so scrolling through a long playlist improves coverage.</p></div></aside>
   </div>;
 }
 
-function TrackView({ track, state, onBack, backLabel, onRetryGenre, tooltipStyle }: {
+function TrackView({ track, state, onBack, backLabel, onRetryGenre, onOverrideMetadata, tooltipStyle }: {
   track: Track;
   state: MusicVizState;
   onBack: () => void;
   backLabel: string;
   onRetryGenre: () => void;
+  onOverrideMetadata: (values: { title: string; artist: string; genre: string }) => Promise<void>;
   tooltipStyle: React.CSSProperties;
 }) {
+  const [editingMetadata, setEditingMetadata] = useState(false);
+  const [overrideTitle, setOverrideTitle] = useState(track.title);
+  const [overrideArtist, setOverrideArtist] = useState(track.artist);
+  const [overrideGenre, setOverrideGenre] = useState(track.genre === 'Unknown' ? '' : track.genre);
+  const [overrideSaving, setOverrideSaving] = useState(false);
+  const [overrideError, setOverrideError] = useState('');
+
+  useEffect(() => {
+    setOverrideTitle(track.title);
+    setOverrideArtist(track.artist);
+    setOverrideGenre(track.genre === 'Unknown' ? '' : track.genre);
+  }, [track.artist, track.genre, track.title]);
+
+  async function submitOverride(event: React.FormEvent) {
+    event.preventDefault();
+    setOverrideError('');
+    setOverrideSaving(true);
+    try {
+      await onOverrideMetadata({ title: overrideTitle.trim(), artist: overrideArtist.trim(), genre: overrideGenre.trim() });
+      setEditingMetadata(false);
+    } catch (error) {
+      setOverrideError(error instanceof Error ? error.message : 'Could not save metadata');
+    } finally {
+      setOverrideSaving(false);
+    }
+  }
+
   const daily = useMemo(() => dateRange(30).map((date) => {
     const metrics = state.daily[date]?.byTrack?.[track.id] ?? { plays: 0, listenTime: 0, skips: 0 };
     return { date, label: new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00`)), ...metrics, minutes: Math.round(metrics.listenTime / 60) };
@@ -1525,8 +1613,16 @@ function TrackView({ track, state, onBack, backLabel, onRetryGenre, tooltipStyle
         {daily.some((item) => item.minutes || item.plays) ? <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={daily} accessibilityLayer aria-label={`Daily listening activity for ${track.title} over the last 30 days`} margin={{ top: 10, right: 8, left: -25, bottom: 0 }}><defs><linearGradient id="trackArea" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="var(--lime)" stopOpacity={0.28}/><stop offset="95%" stopColor="var(--lime)" stopOpacity={0}/></linearGradient></defs><CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="3 5"/><XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={35} tick={{ fill: 'var(--muted-2)', fontSize: 10 }}/><YAxis tickLine={false} axisLine={false} tick={{ fill: 'var(--muted-2)', fontSize: 10 }}/><Tooltip contentStyle={tooltipStyle}/><Area type="monotone" dataKey="minutes" stroke="var(--lime)" strokeWidth={2.5} fill="url(#trackArea)"/><Line type="monotone" dataKey="plays" stroke="var(--purple)" strokeWidth={2} dot={false}/></AreaChart></ResponsiveContainer></div> : <EmptyState icon={Activity} title="No recent activity">This playlist song has not been listened to yet. Its personal history will build here.</EmptyState>}
       </article>
       <aside className="panel track-facts"><div className="panel-heading"><div><span className="eyebrow">Track file</span><h2>Key signals</h2></div></div>
-        <dl><div><dt><Clock3 size={15}/> Track length</dt><dd>{formatLongTime(track.duration)}</dd></div><div><dt><Play size={15}/> First played</dt><dd>{formatDate(track.firstPlayedAt)}</dd></div><div><dt><Activity size={15}/> Last played</dt><dd>{formatDate(track.lastPlayedAt)}</dd></div><div><dt><PauseCircle size={15}/> Avg. session</dt><dd>{Math.round(average)} seconds</dd></div><div><dt><Sparkles size={15}/> Genre source</dt><dd>{track.genreSource === 'musicbrainz' ? 'MusicBrainz API' : track.genreSource === 'deezer' ? 'Deezer API' : track.genreLookupStatus === 'pending' ? 'Looking up…' : 'Local estimate'}</dd></div></dl>
-        {track.genreSource !== 'musicbrainz' && track.genreSource !== 'deezer' && state.settings.genreEnrichment && <button className="genre-retry-button" onClick={onRetryGenre} disabled={track.genreLookupStatus === 'pending'}><RefreshCw size={14} />{track.genreLookupStatus === 'pending' ? 'Looking up genre…' : 'Retry genre lookup'}</button>}
+        <dl><div><dt><Clock3 size={15}/> Track length</dt><dd>{formatLongTime(track.duration)}</dd></div><div><dt><Play size={15}/> First played</dt><dd>{formatDate(track.firstPlayedAt)}</dd></div><div><dt><Activity size={15}/> Last played</dt><dd>{formatDate(track.lastPlayedAt)}</dd></div><div><dt><PauseCircle size={15}/> Avg. session</dt><dd>{Math.round(average)} seconds</dd></div><div><dt><Sparkles size={15}/> Genre source</dt><dd>{track.genreSource === 'musicbrainz' ? 'MusicBrainz API' : track.genreSource === 'deezer' ? 'Deezer API' : track.genreSource === 'manual' ? 'Manual override' : track.genreLookupStatus === 'pending' ? 'Looking up…' : 'Local estimate'}</dd></div></dl>
+        {track.genreSource !== 'musicbrainz' && track.genreSource !== 'deezer' && track.genreSource !== 'manual' && state.settings.genreEnrichment && <button className="genre-retry-button" onClick={onRetryGenre} disabled={track.genreLookupStatus === 'pending'}><RefreshCw size={14} />{track.genreLookupStatus === 'pending' ? 'Looking up genre…' : 'Retry genre lookup'}</button>}
+        {(track.genre === 'Unknown' || track.genreSource === 'heuristic' || track.genreSource === 'manual') && <button className="metadata-override-button" onClick={() => setEditingMetadata((current) => !current)}><SlidersHorizontal size={14} />{track.genreSource === 'manual' ? 'Edit metadata override' : 'Override missing metadata'}</button>}
+        {editingMetadata && <form className="metadata-override-form" onSubmit={submitOverride}>
+          <label><span>Track name</span><input required maxLength={240} value={overrideTitle} onChange={(event) => setOverrideTitle(event.target.value)} /></label>
+          <label><span>Artist</span><input required maxLength={240} value={overrideArtist} onChange={(event) => setOverrideArtist(event.target.value)} /></label>
+          <label><span>Genre</span><input required maxLength={80} list="musicviz-genre-suggestions" placeholder="e.g. House" value={overrideGenre} onChange={(event) => setOverrideGenre(event.target.value)} /><datalist id="musicviz-genre-suggestions">{Object.keys(GENRE_COLORS).filter((item) => item !== 'Unknown').map((item) => <option key={item} value={item} />)}</datalist></label>
+          {overrideError && <p role="alert">{overrideError}</p>}
+          <div><button type="button" className="settings-secondary-button" onClick={() => setEditingMetadata(false)}>Cancel</button><button type="submit" className="action-button" disabled={overrideSaving}>{overrideSaving ? 'Saving…' : 'Save override'}</button></div>
+        </form>}
         <div className="track-read"><Sparkles size={16}/><p>{sessions === 0 ? 'This track is saved in a scanned playlist but has not entered your listening history yet.' : completion >= 80 ? 'Strong hold: you usually stay for most of this track.' : skipRate > 35 ? 'High-friction track: this song is skipped more often than it is completed.' : 'Mixed pattern: you return to this track, but listening depth varies.'}</p></div>
       </aside>
     </section>
