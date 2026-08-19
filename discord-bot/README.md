@@ -84,6 +84,14 @@ npm run set-assets          # sets avatar + banner via the API
 
 (Or upload manually: Developer Portal → your app → App Icon, and the banner on the bot's profile.)
 
+## GitHub activity channel
+
+To mirror commits, issues and releases into `#github-activity`:
+
+1. In Discord: **#github-activity** → Edit Channel → Integrations → **Webhooks** → New Webhook → copy the URL.
+2. On GitHub: repo → **Settings → Webhooks → Add webhook** → paste the URL, set *Content type* to **`application/json`**, and select the **Pushes / Issues / Release** events.
+3. The initial **ping** delivery will show red with `400 Cannot send an empty message` (code 50006) — that is expected: Discord does not render GitHub's ping event. Real events (pushes, issues, releases) do render.
+
 ## Storage
 
 - `data/state.json` (gitignored) remembers created role/channel ids per guild, so the role buttons survive restarts and renames.
