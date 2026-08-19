@@ -670,7 +670,7 @@ async function lookupGenreMetadata(title, artist) {
 }
 
 function shouldEnrichGenre(track, now = Date.now()) {
-  if (!track) return false;
+  if (!track || track.genreSource === 'manual' || track.metadataOverridden) return false;
   if (track.genreLookupStatus === 'complete' &&
       (track.genreSource === 'musicbrainz' || track.genreSource === 'deezer')) return false;
   const lastAttempt = Number(track.genreLastAttemptAt) || 0;
@@ -758,16 +758,19 @@ async function handleSongChanged(message) {
 
   state.tracks[id] ||= createTrack(payload, id, now);
   const track = state.tracks[id];
-  track.title = String(payload.title).trim() || track.title;
-  track.artist = String(payload.artist).trim() || track.artist;
+  if (!track.metadataOverridden) {
+    track.title = String(payload.title).trim() || track.title;
+    track.artist = String(payload.artist).trim() || track.artist;
+  }
   track.album = String(payload.album || '').trim() || track.album;
   track.artworkUrl = sanitizeArtworkUrl(payload.artworkUrl) || track.artworkUrl || '';
   track.duration = Math.max(track.duration || 0, Number(payload.duration) || 0);
   track.lastPlayedAt = now;
-  if (track.genre === 'Unknown') track.genre = guessGenre(track.title, track.artist, track.album);
+  if (!track.metadataOverridden && track.genre === 'Unknown') track.genre = guessGenre(track.title, track.artist, track.album);
 
-  const requestedPlaylistId = state.settings.playlistTracking
-    ? String(payload.playlistId || '').trim()
+  const rawPlaylistId = String(payload.playlistId || '').trim();
+  const requestedPlaylistId = state.settings.playlistTracking && /^PL[\w-]+$/i.test(rawPlaylistId)
+    ? rawPlaylistId
     : '';
   const playlistTitle = String(payload.playlistTitle || '').trim();
   const existingPlaylist = state.playlists[requestedPlaylistId];
@@ -827,8 +830,9 @@ async function handleHeartbeat(message) {
   if (!state.settings.trackingEnabled || !session) return { ignored: true, reason: 'tracking disabled or no active session' };
 
   const now = Date.now();
-  const heartbeatPlaylistId = state.settings.playlistTracking
-    ? String(message.payload?.playlistId || '').trim()
+  const rawHeartbeatPlaylistId = String(message.payload?.playlistId || '').trim();
+  const heartbeatPlaylistId = state.settings.playlistTracking && /^PL[\w-]+$/i.test(rawHeartbeatPlaylistId)
+    ? rawHeartbeatPlaylistId
     : '';
   session.maxPosition = Math.max(Number(session.maxPosition) || 0, Number(message.payload?.position) || 0);
   const heartbeatTrack = state.tracks[session.trackId];
@@ -942,7 +946,7 @@ async function handleSessionEnded() {
 async function handlePlaylistOpened(message) {
   const payload = message.payload || {};
   const id = String(payload.id || '').trim();
-  if (!id) return { ignored: true, reason: 'playlist id missing' };
+  if (!/^PL[\w-]+$/i.test(id)) return { ignored: true, reason: 'not a real playlist id' };
 
   const state = await readState();
   if (!state.settings.playlistTracking) return { ignored: true, reason: 'playlist tracking disabled' };
@@ -1029,6 +1033,7 @@ async function handleBulkRetryGenres() {
   const state = await readState();
   if (!state.settings.genreEnrichment) return { ignored: true, reason: 'genre enrichment disabled', count: 0 };
   const tracks = Object.values(state.tracks)
+    .filter((track) => track.genreSource !== 'manual' && !track.metadataOverridden)
     .filter((track) => track.genreLookupStatus !== 'complete' ||
       (track.genreSource !== 'musicbrainz' && track.genreSource !== 'deezer'))
     .slice(0, 50);
@@ -1042,6 +1047,30 @@ async function handleBulkRetryGenres() {
   return { state, count: tracks.length, queued: tracks.length > 0 };
 }
 
+async function handleOverrideMetadata(message) {
+  const state = await readState();
+  const trackId = String(message.payload?.trackId || '');
+  const track = state.tracks[trackId];
+  if (!track) return { saved: false, error: 'Track not found' };
+  const title = String(message.payload?.title || '').trim().slice(0, 240);
+  const artist = String(message.payload?.artist || '').trim().slice(0, 240);
+  const genre = String(message.payload?.genre || '').trim().slice(0, 80);
+  if (!title || !artist || !genre) return { saved: false, error: 'Title, artist and genre are required' };
+  track.title = title;
+  track.artist = artist;
+  track.genre = genre;
+  track.genres = [genre.toLowerCase()];
+  track.genreSource = 'manual';
+  track.genreLookupStatus = 'manual';
+  track.genreLookupVersion = GENRE_LOOKUP_VERSION;
+  track.genreFetchedAt = Date.now();
+  track.genreLastAttemptAt = Date.now();
+  track.genreConfidence = 1;
+  track.metadataOverridden = true;
+  await writeState(state);
+  return { saved: true, track, state };
+}
+
 async function handleRetryGenre(message) {
   const state = await readState();
   const track = state.tracks[String(message.payload?.trackId || '')];
@@ -1053,6 +1082,24 @@ async function handleRetryGenre(message) {
   await writeState(state);
   queueGenreEnrichment({ id: track.id, title: track.title, artist: track.artist });
   return { state, trackId: track.id, queued: true };
+}
+
+async function handleImportData(message) {
+  const payload = message.payload?.data;
+  if (!payload || typeof payload !== 'object' || !payload.tracks || !payload.daily) {
+    return { imported: false, error: 'Invalid MusicViz backup' };
+  }
+  if (Object.keys(payload.tracks).length > 10_000 || Object.keys(payload.daily).length > 3_660 ||
+      Object.keys(payload.playlists || {}).length > 1_000) {
+    return { imported: false, error: 'Backup exceeds safe import limits' };
+  }
+  const state = normalizeState(structuredClone(payload));
+  // A session from another browser moment must never restart as active.
+  state.currentSession = null;
+  pruneDaily(state);
+  await writeState(state);
+  setBadge(false);
+  return { imported: true, state };
 }
 
 async function handleResetData() {
@@ -1096,8 +1143,10 @@ async function handleMessage(message) {
     case 'PLAYLIST_OPENED': return handlePlaylistOpened(message);
     case 'PLAYER_COMMAND': return handlePlayerCommand(message);
     case 'UPDATE_SETTINGS': return handleUpdateSettings(message);
+    case 'OVERRIDE_METADATA': return handleOverrideMetadata(message);
     case 'RETRY_GENRE': return handleRetryGenre(message);
     case 'BULK_RETRY_GENRES': return handleBulkRetryGenres();
+    case 'IMPORT_DATA': return handleImportData(message);
     case 'RESET_DATA': return handleResetData();
     case 'GET_SETTINGS': return { settings: (await readState()).settings };
     case 'GET_STATS': return { state: await readState() };
