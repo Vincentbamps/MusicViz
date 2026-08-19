@@ -78,6 +78,10 @@ npm run package     # Repackage an existing web build
 
 See [`UX_AUDIT.md`](./UX_AUDIT.md) for the responsive and accessibility test matrix.
 
+## Discord server
+
+A companion Discord bot lives in [`discord-bot/`](./discord-bot/). A single `/setup` command provisions a full MusicViz-themed community server — roles in the dashboard palette, categories and channels, permission overwrites, and onboarding posts. See its [README](./discord-bot/README.md).
+
 ## License
 
 [MIT](./LICENSE)

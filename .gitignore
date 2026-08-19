@@ -8,3 +8,5 @@ uploads/
 *.log
 .env
 .env.*
+!discord-bot/.env.example
+discord-bot/data/

@@ -1,0 +1,21 @@
+{
+  "name": "musicviz-discord-bot",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Companion Discord bot for MusicViz — provisions a full server theme with roles, channels and onboarding posts in one /setup command.",
+  "author": "Vincent Bamps",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "deploy": "node src/deploy-commands.js",
+    "check": "node src/selftest.js"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.5"
+  }
+}
