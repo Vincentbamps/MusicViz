@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.0 — 2026-08-19
+
+- Rank Overview top artists from most played to least played.
+- Reuse the custom dashboard dropdown for listening-history order.
+- Exclude radio, mixes, albums, and queue contexts from Playlist insights.
+- Use a YouTube Music-style list/video icon for playlists.
+- Add MusicViz JSON import alongside complete data export in Settings.
+- Add persistent manual title, artist, and genre overrides for unrecognized tracks.
+- Make donut slices and genre legend entries filter the dashboard.
+
 ## 1.7.0 — 2026-08-18
 
 - Replace native range and genre selects with accessible custom dashboard menus.

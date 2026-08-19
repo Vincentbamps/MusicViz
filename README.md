@@ -10,10 +10,10 @@ Built and maintained by [Vincent Bamps](https://github.com/Vincentbamps).
 - Background-safe sessions when YouTube Music is hidden or minimized
 - Live **Playing now** panel with previous, play/pause, and next controls
 - Newest-first listening history with search, ordering, CSV export, and track details
-- Playlist insights with familiarity, top artists, genre mix, plays, time, and skips
-- MusicBrainz metadata with normalized credits, retries, and Deezer genre fallback
+- Real-playlist insights with familiarity, top artists, clickable genre filters, plays, time, and skips
+- MusicBrainz metadata with normalized credits, retries, Deezer fallback, and manual overrides
 - Real YouTube Music artwork, individual song pages, dark/light themes, and full-tab mode
-- Dedicated Settings page with privacy controls, backups, retention, and safe data reset
+- Settings with privacy controls, JSON import/export, retention, and safe data reset
 
 All analytics stay in `chrome.storage.local`. Optional genre enrichment sends only a normalized song title and artist to MusicBrainz or Deezer.
 
