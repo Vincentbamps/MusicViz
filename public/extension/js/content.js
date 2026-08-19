@@ -399,7 +399,10 @@
   function playlistIdFromLocation() {
     try {
       const url = new URL(location.href);
-      return url.searchParams.get('list') || (url.pathname.includes('/playlist/') ? url.pathname.split('/').pop() : '');
+      const id = url.searchParams.get('list') || (url.pathname.includes('/playlist/') ? url.pathname.split('/').pop() : '');
+      // User-created and saved YouTube Music playlists use PL… IDs. Exclude
+      // radio/mix (RD…), album (OLAK…), liked-music and queue contexts.
+      return /^PL[\w-]+$/i.test(id || '') ? id : '';
     } catch {
       return '';
     }
