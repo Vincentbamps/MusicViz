@@ -24,7 +24,7 @@ try {
   const route = guildId
     ? Routes.applicationGuildCommands(clientId, guildId)
     : Routes.applicationCommands(clientId);
-  const registered = await rest.put({ url: route }, { body: commandData });
+  const registered = await rest.put(route, { body: commandData });
   console.log(`✅ Registered: ${registered.map((command) => `/${command.name}`).join(' ')}`);
 } catch (error) {
   console.error('Registration failed:', error);

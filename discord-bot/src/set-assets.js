@@ -34,7 +34,7 @@ if (!args.includes('--no-banner')) body.banner = dataUri(bannerPath);
 
 try {
   const rest = new REST().setToken(token);
-  const me = await rest.patch({ url: Routes.user(), body });
+  const me = await rest.patch(Routes.user(), { body });
   console.log(`✅ Branding applied to ${me.username} — avatar: ${body.avatar ? 'yes' : 'skipped'}, banner: ${body.banner ? 'yes' : 'skipped'}.`);
   console.log('   It can take a minute or two to show up in the Discord client.');
 } catch (error) {
