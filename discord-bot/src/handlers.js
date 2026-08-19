@@ -30,8 +30,14 @@ function makeProgress(interaction, dryRun) {
 
 function summaryEmbed(summary) {
   const { roles, categories, channels, seeds } = summary;
+  const problems = [
+    ...roles.failed,
+    ...categories.failed,
+    ...channels.failed,
+    ...summary.seedFailures,
+  ].slice(0, 10);
   const embed = brandEmbed(summary.dryRun ? COLORS.blue : COLORS.accent)
-    .setTitle(summary.dryRun ? '🧪 Dry run — nothing was changed' : `✅ ${BRAND.name} server ready!`)
+    .setTitle(problems.length ? '⚠️ MusicViz setup finished with warnings' : summary.dryRun ? '🧪 Dry run — nothing was changed' : `✅ ${BRAND.name} server ready!`)
     .setDescription(
       summary.reset && !summary.dryRun
         ? 'The old MusicViz structure was removed and rebuilt from scratch.'
@@ -42,29 +48,42 @@ function summaryEmbed(summary) {
         name: '🎭 Roles',
         value: [
           `➕ ${roles.created.length} created • ♻️ ${roles.reused.length} reused`,
-          roles.skipped.length ? `⚠️ ${roles.skipped.length} skipped (managed)` : '',
+          roles.failed.length ? `❌ ${roles.failed.length} failed` : '',
         ].filter(Boolean).join('\n'),
         inline: true,
       },
       {
         name: '📁 Categories',
-        value: `➕ ${categories.created.length} created • ♻️ ${categories.reused.length} reused`,
+        value: [
+          `➕ ${categories.created.length} created • ♻️ ${categories.reused.length} reused`,
+          categories.failed.length ? `❌ ${categories.failed.length} failed` : '',
+        ].filter(Boolean).join('\n'),
         inline: true,
       },
       {
         name: '#️⃣ Channels',
-        value: `➕ ${channels.created.length} created • ♻️ ${channels.reused.length} reused`,
+        value: [
+          `➕ ${channels.created.length} created • ♻️ ${channels.reused.length} reused`,
+          channels.failed.length ? `❌ ${channels.failed.length} failed` : '',
+        ].filter(Boolean).join('\n'),
         inline: true,
       },
       {
         name: '🌱 Onboarding posts',
-        value: seeds.length ? `${seeds.length} posted (welcome, install guide, role menu, FAQ…)` : 'Already present — nothing re-posted',
-      },
-      {
-        name: '✅ Next steps',
-        value: summary.notes.map((note) => `• ${note}`).join('\n') || '• You are all set!',
+        value: [
+          seeds.length ? `${seeds.length} posted` : '',
+          summary.seedFailures.length ? `❌ ${summary.seedFailures.length} failed` : '',
+          !seeds.length && !summary.seedFailures.length ? 'Already present — nothing re-posted' : '',
+        ].filter(Boolean).join('\n'),
       },
     );
+  if (problems.length) {
+    embed.addFields({ name: '⚠️ Details', value: problems.map((line) => `• ${line}`).join('\n').slice(0, 1024) });
+  }
+  embed.addFields({
+    name: '✅ Next steps',
+    value: summary.notes.map((note) => `• ${note}`).join('\n') || '• You are all set!',
+  });
   if (summary.afkSet) embed.addFields({ name: '😴 AFK', value: 'AFK Island set with a 5-minute timeout', inline: true });
   return embed;
 }
