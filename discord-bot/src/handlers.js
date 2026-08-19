@@ -308,8 +308,9 @@ export async function executeHelp(interaction) {
 
 /** /ping */
 export async function executePing(interaction) {
-  const sent = await interaction.reply({ content: '🏓 Pinging…', ephemeral: true, fetchReply: true });
-  const roundtrip = sent.createdTimestamp - interaction.createdTimestamp;
+  const start = Date.now();
+  await interaction.reply({ content: '🏓 Pinging…', ephemeral: true });
+  const roundtrip = Date.now() - start;
   return interaction.editReply({
     content: `🏓 Pong! Roundtrip **${roundtrip}ms** • Gateway **${interaction.client.ws.ping}ms** • ${SELF_ASSIGNABLE_ROLES.length} self-service roles • ${ROLES.length} roles • ${CATEGORIES.reduce((total, category) => total + category.channels.length, 0)} channels in the blueprint`,
   });

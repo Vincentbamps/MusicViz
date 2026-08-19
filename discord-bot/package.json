@@ -13,6 +13,7 @@
     "start": "node src/index.js",
     "deploy": "node src/deploy-commands.js",
     "check": "node src/selftest.js",
+    "doctor": "node src/doctor.js",
     "set-assets": "node src/set-assets.js"
   },
   "dependencies": {
