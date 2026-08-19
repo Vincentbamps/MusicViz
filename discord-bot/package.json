@@ -12,7 +12,8 @@
   "scripts": {
     "start": "node src/index.js",
     "deploy": "node src/deploy-commands.js",
-    "check": "node src/selftest.js"
+    "check": "node src/selftest.js",
+    "set-assets": "node src/set-assets.js"
   },
   "dependencies": {
     "discord.js": "^14.16.3",

@@ -74,6 +74,16 @@ Everything the bot creates is defined in two files:
 
 After editing, run `npm run deploy` if you changed commands. `/setup` re-runs are safe: existing items are reused, only missing ones are created.
 
+## Branding
+
+`assets/icon.png` (1024×1024 avatar) and `assets/banner.png` (1500×600, 5:2) continue the extension icon's design language: dark navy background with lime-green `#b9f24c` equalizer bars and genre-palette accents. Apply them to the bot in one command:
+
+```bash
+npm run set-assets          # sets avatar + banner via the API
+```
+
+(Or upload manually: Developer Portal → your app → App Icon, and the banner on the bot's profile.)
+
 ## Storage
 
 - `data/state.json` (gitignored) remembers created role/channel ids per guild, so the role buttons survive restarts and renames.
