@@ -316,16 +316,22 @@ export async function executePing(interaction) {
   });
 }
 
+/** Human-readable error detail for the user; full stack goes to the console. */
+export function formatError(error) {
+  if (error instanceof SetupError) return `⚠️ ${error.message}`;
+  const bits = ['⚠️ Something went wrong:'];
+  if (error?.code !== undefined) bits.push(`\`${error.code}\``);
+  if (error?.message) bits.push(`\`${String(error.message).slice(0, 200)}\``);
+  return bits.filter(Boolean).join(' ');
+}
+
 /** Central error wrapper used by the interaction router. */
 export async function safeExecute(interaction, executor) {
   try {
-    await executor(interaction);
+    await (typeof executor === 'function' ? executor() : executor);
   } catch (error) {
     console.error(`[commands] ${interaction.commandName ?? interaction.customId} failed:`, error);
-    const content =
-      error instanceof SetupError
-        ? `⚠️ ${error.message}`
-        : '⚠️ Something went wrong — check my permissions and try again.';
+    const content = formatError(error);
     if (interaction.deferred || interaction.replied) {
       await interaction.editReply({ content, embeds: [], components: [] }).catch(() => {});
     } else {

@@ -218,11 +218,13 @@ export async function runSetup(guild, { reset = false, dryRun = false, onStep = 
       const created = await guild.channels.create({
         name: def.name,
         type: DISCORD_TYPE[def.type],
-        topic: def.topic,
         parent: category?.id,
-        rateLimitPerUser: def.slowmode ?? 0,
         permissionOverwrites: channelOverwrites(def, guild, roleMap, me),
         reason: 'MusicViz server setup',
+        // text-only fields must not be sent for voice channels (50035 otherwise)
+        ...(def.type === CHANNEL_TYPE.TEXT
+          ? { topic: def.topic, rateLimitPerUser: def.slowmode ?? 0 }
+          : {}),
       });
       channelMap.set(def.key, created);
       summary.channels.created.push(def.name);

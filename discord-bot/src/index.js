@@ -36,28 +36,28 @@ client.once(Events.ClientReady, (ready) => {
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
     if (interaction.isChatInputCommand()) {
-      await dispatch(interaction);
+      await safeExecute(interaction, () => dispatch(interaction));
       return;
     }
     if (interaction.isButton()) {
       const [namespace, action] = interaction.customId.split(':');
       if (namespace !== 'mv') return;
       if (action === 'role') {
-        await safeExecute(interaction, executeRoleButton);
+        await safeExecute(interaction, () => executeRoleButton(interaction));
         return;
       }
       if (action === 'setup-confirm') {
-        await safeExecute(interaction, executeSetupConfirm);
+        await safeExecute(interaction, () => executeSetupConfirm(interaction));
         return;
       }
       if (action === 'setup-cancel') {
-        await safeExecute(interaction, executeSetupCancel);
+        await safeExecute(interaction, () => executeSetupCancel(interaction));
       }
     }
   } catch (error) {
     console.error('[interaction] unhandled error:', error);
     if (interaction.isRepliable()) {
-      const content = '⚠️ Something went wrong while handling that. Check my permissions and try again.';
+      const content = formatError(error);
       if (interaction.deferred || interaction.replied) {
         await interaction.editReply({ content, embeds: [], components: [] }).catch(() => {});
       } else {
