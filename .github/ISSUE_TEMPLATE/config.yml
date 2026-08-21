@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Privacy policy
+    url: https://musicviz.vbweb.be/privacy
+    about: Read what MusicViz stores locally and which optional metadata requests it makes.
+  - name: Known limitations
+    url: https://github.com/Vincentbamps/MusicViz/blob/main/KNOWN_LIMITATIONS.md
+    about: Check browser, distribution, DOM, storage, metadata, and playlist limitations before opening an issue.

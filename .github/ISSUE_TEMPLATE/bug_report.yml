@@ -1,0 +1,106 @@
+name: Bug report
+description: Report a reproducible MusicViz tracking, dashboard, playlist, or packaging problem
+title: "[Bug]: "
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing MusicViz. Please remove account names, private playlist names, and personal listening history from screenshots or logs unless you intentionally want to share them.
+  - type: input
+    id: version
+    attributes:
+      label: MusicViz version
+      description: Find this in the dashboard footer or manifest.
+      placeholder: 1.8.1
+    validations:
+      required: true
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Browser
+      options:
+        - Google Chrome
+        - Microsoft Edge
+        - Opera or Opera GX
+        - Brave
+        - Other Chromium browser
+    validations:
+      required: true
+  - type: input
+    id: browser-version
+    attributes:
+      label: Browser and operating-system version
+      placeholder: Opera GX 123 on Windows 11 24H2
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Plays or listening time
+        - Skip detection
+        - Completion tracking
+        - Playlist detection or attribution
+        - Genre metadata
+        - Import or export
+        - Dashboard or accessibility
+        - Build, packaging, or installation
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: page-context
+    attributes:
+      label: YouTube Music context
+      options:
+        - Individual song
+        - Real PL playlist
+        - Radio or mix
+        - Album
+        - Queue or autoplay recommendation
+        - Not applicable
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include what was playing, which page type was open, and whether the tab was active, hidden, or minimized.
+      placeholder: |
+        1. Open ...
+        2. Play ...
+        3. Wait ...
+        4. Open MusicViz ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Optional diagnostics
+      description: Add sanitized console output or screenshots. Do not upload a MusicViz JSON backup publicly unless you understand that it contains listening history.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I reloaded the YouTube Music tab after installing or updating MusicViz.
+          required: true
+        - label: I searched existing issues for the same problem.
+          required: true
+        - label: I removed private data that is not needed to reproduce this bug.
+          required: true
