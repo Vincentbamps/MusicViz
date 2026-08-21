@@ -1,4 +1,4 @@
-name: Build MusicViz
+name: Build and test MusicViz
 
 on:
   push:
@@ -10,21 +10,27 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 20.20.2
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build
+      - run: npm run smoke
       - uses: actions/upload-artifact@v4
         with:
-          name: musicviz-extension
+          name: musicviz-extension-${{ github.sha }}
           path: |
             dist/musicviz-extension.zip
+            dist/musicviz-extension.zip.sha256
             dist/extension
           if-no-files-found: error
+          retention-days: 14
