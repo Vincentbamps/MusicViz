@@ -436,7 +436,7 @@
       'ytmusic-responsive-header-renderer .second-subtitle',
       '#header .subtitle',
     ]);
-    const declaredCount = Number(countLabel.match(/([\d,.]+)\s+(songs?|tracks?)/i)?.[1]?.replace(/[,\.]/g, '')) || 0;
+    const declaredCount = Number(countLabel.match(/([\d,.]+)\s+(songs?|tracks?)/i)?.[1]?.replace(/[,.]/g, '')) || 0;
 
     // Only inspect the playlist's own shelf. A page-wide selector also sees the
     // “Suggestions”, “You might also like”, queue, and carousel renderers that
@@ -628,6 +628,19 @@
       stopHeartbeat();
       enqueueMessage({ type: 'SESSION_ENDED' });
     }, { once: true });
+  }
+
+  // Contract tests run these parsers against small, versioned YTM DOM fixtures.
+  // The hook exists only when the test harness creates it before this IIFE runs;
+  // no test API or page-global object is exposed in the real extension.
+  if (globalThis.__MUSICVIZ_TEST_HOOKS__) {
+    Object.assign(globalThis.__MUSICVIZ_TEST_HOOKS__, {
+      parseCurrentTrack,
+      parseOpenedPlaylist,
+      parseTime,
+      playlistIdFromLocation,
+    });
+    return;
   }
 
   try {
