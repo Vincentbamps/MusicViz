@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.8.1 — 2026-08-21
+
+- Add unit tests for play commits, skips, completion, playlist attribution, and imports.
+- Add YouTube Music player and playlist DOM contract tests plus a packaged-extension smoke gate.
+- Add ESLint and run lint, typecheck, tests, build, and smoke validation in CI.
+- Identify rate-limited MusicBrainz requests with a narrowly scoped Manifest V3 header rule.
+- Remove the broad `tabs` permission and rely on existing `music.youtube.com` host access.
+- Add a repository privacy policy and the hosted privacy-policy link.
+- Add a local-storage budget meter, 75%/90% warnings, and a 9 MiB import ceiling.
+- Generate a SHA-256 file for every packaged extension and document verification.
+- Add structured issue templates and document store, browser, DOM, storage, and telemetry limitations.
+
 ## 1.8.0 — 2026-08-19
 
 - Rank Overview top artists from most played to least played.
@@ -27,6 +39,12 @@
 - Add retry/backoff plus Deezer album-genre fallback.
 - Add bulk and per-track missing-genre retry controls.
 - Add the Playing now panel with live session progress and metadata.
+
+## 1.5.0 — 2026-08-17 (internal milestone)
+
+- Rework session completion around explicit session counters and accumulated ratios.
+- Add background-safe heartbeat accounting and natural-end handling.
+- Expand YouTube Music selector fallbacks before the public 1.6.0 release.
 
 ## 1.4.0
 

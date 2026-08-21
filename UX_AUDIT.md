@@ -1,6 +1,7 @@
-# MusicViz UI/UX audit — v1.8.0
+# MusicViz UI/UX audit — v1.8.1
 
-Date: 2026-08-17
+Initial audit: 2026-08-17  
+Production-hardening update: 2026-08-21
 
 ## References reviewed
 
@@ -71,6 +72,16 @@ Date: 2026-08-17
 - Verified no console or page errors in every tested view.
 - Existing session-based completion, hidden-tab tracking, API genre enrichment, and suggestion exclusion were retained.
 
+### v1.8.1 production hardening
+
+- Split the complete Settings view and shared settings types out of the main application module.
+- Added a visible local-storage budget meter with warnings at 75% and 90%.
+- Added a Settings link to the hosted privacy policy.
+- Added Node unit tests for play commits, skip deduplication, completion, playlist attribution, imports, and import-size limits.
+- Added JSDOM contract tests for primary and fallback YouTube Music player selectors, real playlist rows, artwork, durations, and non-`PL…` rejection.
+- Added ESLint, a Manifest V3 package smoke script, checksum validation, and a single `npm run verify` release gate.
+- Removed the broad `tabs` permission while retaining narrowly filtered playback controls through `music.youtube.com` host access.
+
 ## Automated test matrix
 
 | View | Width × height | Theme | Horizontal overflow | Axe violations | Console errors |
@@ -89,4 +100,6 @@ Date: 2026-08-17
 | Settings | 320×800 | Dark | None | 0 | 0 |
 | Empty profile | 800×600 | Dark | None | 0 | 0 |
 
-Automated accessibility checks used the complete Axe rule set plus WCAG 2 A/AA, WCAG 2.1 AA, and WCAG 2.2 AA tags. Automated testing cannot prove universal accessibility, but all machine-detectable violations in the tested dashboard states were resolved.
+The viewport/Axe matrix above was completed for the v1.8 dashboard before the v1.8.1 production-hardening pass; v1.8.1 keeps the same dashboard layouts and moves Settings into its own typed component. Automated accessibility checks used the complete Axe rule set plus WCAG 2 A/AA, WCAG 2.1 AA, and WCAG 2.2 AA tags. Automated testing cannot prove universal accessibility, but all machine-detectable violations in the tested dashboard states were resolved.
+
+The v1.8.1 release gate additionally passed 10 analytics and DOM contract tests, strict TypeScript, ESLint, the production build, MV3 smoke validation, checksum verification, and an npm audit with zero known vulnerabilities.
