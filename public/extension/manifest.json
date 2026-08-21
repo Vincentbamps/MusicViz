@@ -2,9 +2,13 @@
   "manifest_version": 3,
   "name": "MusicViz — YouTube Music Analytics",
   "short_name": "MusicViz",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Tracks your YouTube Music listening habits locally with a live analytics dashboard.",
-  "permissions": ["storage", "tabs", "alarms"],
+  "permissions": [
+    "storage",
+    "alarms",
+    "declarativeNetRequestWithHostAccess"
+  ],
   "host_permissions": [
     "https://music.youtube.com/*",
     "https://musicbrainz.org/*",
@@ -16,8 +20,12 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://music.youtube.com/*"],
-      "js": ["js/content.js"],
+      "matches": [
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "js/content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
@@ -34,5 +42,14 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "musicbrainz_client_identification",
+        "enabled": true,
+        "path": "rules/musicbrainz-user-agent.json"
+      }
+    ]
   }
 }

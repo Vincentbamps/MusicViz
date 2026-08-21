@@ -16,6 +16,9 @@ const DEEZER_BASE = 'https://api.deezer.com';
 const GENRE_LOOKUP_VERSION = 2;
 const GENRE_ERROR_RETRY_MS = 10 * 60_000;
 const GENRE_MISS_RETRY_MS = 30 * DAY_MS;
+// chrome.storage.local is normally capped at 10 MiB. Keep headroom for the
+// normalized write and browser bookkeeping instead of failing halfway through.
+const MAX_IMPORT_BYTES = 9 * 1024 * 1024;
 const DEFAULT_SETTINGS = Object.freeze({
   trackingEnabled: true,
   backgroundTracking: true,
@@ -515,6 +518,9 @@ async function musicBrainzFetch(path) {
     const delay = Math.max(0, 1_250 - (Date.now() - lastMusicBrainzCallAt));
     if (delay) await wait(delay);
     lastMusicBrainzCallAt = Date.now();
+    // Chromium silently discards a User-Agent supplied through fetch(). The
+    // narrowly scoped Manifest V3 DNR rule in rules/musicbrainz-user-agent.json
+    // identifies this request as MusicViz/1.8.1 with the public project URL.
     const response = await fetch(`${MUSICBRAINZ_BASE}${path}`, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(15_000),
@@ -557,7 +563,7 @@ function uniqueGenreTags(values) {
 
 function cleanMetadataTitle(value) {
   return String(value || '')
-    .replace(/[\[(](official\s*(music\s*)?video|official\s*audio|lyrics?|visuali[sz]er|clean( radio)? edit|audio)[^\])]*[\])]/gi, ' ')
+    .replace(/(?:\[|\()(official\s*(music\s*)?video|official\s*audio|lyrics?|visuali[sz]er|clean( radio)? edit|audio)[^)\]]*(?:\]|\))/gi, ' ')
     .replace(/\((met|feat\.?|ft\.?|with)\s+[^)]*\)/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -662,7 +668,7 @@ async function lookupGenreMetadata(title, artist) {
     const deezerResult = await lookupDeezerGenre(title, artist);
     if (deezerResult) return deezerResult;
   } catch (error) {
-    if (musicBrainzError) throw new Error(`${musicBrainzError.message}; ${error.message}`);
+    if (musicBrainzError) throw new AggregateError([musicBrainzError, error], `${musicBrainzError.message}; ${error.message}`, { cause: error });
   }
   if (musicBrainzResult) return musicBrainzResult;
   if (musicBrainzError) throw musicBrainzError;
@@ -1088,6 +1094,15 @@ async function handleImportData(message) {
   const payload = message.payload?.data;
   if (!payload || typeof payload !== 'object' || !payload.tracks || !payload.daily) {
     return { imported: false, error: 'Invalid MusicViz backup' };
+  }
+  let serializedBytes;
+  try {
+    serializedBytes = new TextEncoder().encode(JSON.stringify(payload)).byteLength;
+  } catch {
+    return { imported: false, error: 'Backup could not be serialized safely' };
+  }
+  if (serializedBytes > MAX_IMPORT_BYTES) {
+    return { imported: false, error: 'Backup is too large for the local MusicViz storage budget' };
   }
   if (Object.keys(payload.tracks).length > 10_000 || Object.keys(payload.daily).length > 3_660 ||
       Object.keys(payload.playlists || {}).length > 1_000) {
