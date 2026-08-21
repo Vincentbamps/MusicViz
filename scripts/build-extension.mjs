@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import archiver from 'archiver';
+import { ZipArchive } from 'archiver';
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(scriptDirectory, '..');
@@ -14,6 +15,7 @@ const extensionDirectory = path.join(distDirectory, 'extension');
 const popupHtml = path.join(extensionDirectory, 'popup.html');
 const popupScript = path.join(extensionDirectory, 'js', 'popup.js');
 const zipPath = path.join(distDirectory, 'musicviz-extension.zip');
+const checksumPath = `${zipPath}.sha256`;
 
 async function exists(file) {
   try {
@@ -74,7 +76,7 @@ async function createZip() {
   await rm(zipPath, { force: true });
   return new Promise((resolve, reject) => {
     const output = createWriteStream(zipPath);
-    const archive = archiver.create('zip', { zlib: { level: 9 } });
+    const archive = new ZipArchive({ zlib: { level: 9 } });
     output.on('close', () => resolve(archive.pointer()));
     output.on('error', reject);
     archive.on('warning', (error) => error.code === 'ENOENT' ? console.warn(error.message) : reject(error));
@@ -99,10 +101,13 @@ async function main() {
   await writeFile(popupHtml, html, 'utf8');
   await writeFile(popupScript, bundledModule, 'utf8');
   const bytes = await createZip();
+  const checksum = createHash('sha256').update(await readFile(zipPath)).digest('hex');
+  await writeFile(checksumPath, `${checksum}  ${path.basename(zipPath)}\n`, 'utf8');
 
   console.log(`\n✓ MusicViz extension packaged (${(bytes / 1024).toFixed(1)} KiB)`);
   console.log(`  Unpacked: ${path.relative(projectRoot, extensionDirectory)}`);
   console.log(`  Archive:  ${path.relative(projectRoot, zipPath)}`);
+  console.log(`  SHA-256:  ${path.relative(projectRoot, checksumPath)} (${checksum})`);
   console.log('\nInstall:');
   console.log('  1. Open chrome://extensions (or opera://extensions).');
   console.log('  2. Enable Developer mode.');
