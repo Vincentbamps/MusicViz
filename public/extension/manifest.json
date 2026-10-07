@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "MusicViz — YouTube Music Analytics",
   "short_name": "MusicViz",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "Tracks your YouTube Music listening habits locally with a live analytics dashboard.",
   "permissions": [
     "storage",

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.3 — 2026-10-07
+
+- Do not count advertisements as listening time. YouTube Music serves pre-roll and mid-roll ads from the same media element as the song, so the ad's 15-30 second duration was stored as the track duration and the ad's playback time was credited to the song. Ad playback is now detected from the player bar's own ad markers ("Sponsored" badge visible, metadata block hidden); tracking pauses, and the song is registered again with its real duration and position once the ad ends.
+- Correct a track duration that was captured too short: while a track is still in its first twenty seconds, a materially longer duration re-registers the track so the session keeps the true length instead of the ad's.
+- Found and fixed with a new end-to-end test that loads the packaged extension in Chromium, plays a real song on music.youtube.com, and reads `chrome.storage.local` back from the MV3 service worker.
+
 ## 1.8.2 — 2026-10-07
 
 - Ship a player observer that follows the October 2026 YouTube Music player rewrite. Transport buttons are now class-only `yt-icon-button` elements (`ytmusic-player-bar .next-button`), and the previous ids are kept only as fallbacks.

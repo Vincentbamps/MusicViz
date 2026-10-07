@@ -72,6 +72,12 @@ Production-hardening update: 2026-08-21
 - Verified no console or page errors in every tested view.
 - Existing session-based completion, hidden-tab tracking, API genre enrichment, and suggestion exclusion were retained.
 
+### v1.8.3 advertisement handling
+
+- An end-to-end test (packaged extension loaded in Chromium, real song playing on music.youtube.com, `chrome.storage.local` read from the MV3 service worker) revealed that advertisements were being counted: a 15-second pre-roll produced a stored track duration of 15 seconds and credited its playback time to the song.
+- Advertisements are now detected from YouTube Music's player-bar markers and are not tracked; the song is registered again with its real duration once the ad ends.
+- Covered by a contract test and by smoke assertions on the packaged content script.
+
 ### v1.8.2 chart hover and player-contract fixes
 
 - Recharts tooltips keep a constant style identity, never animate, never transition, and ignore pointer events, which removed the vibration that appeared next to the cursor while a chart entrance animation was running.

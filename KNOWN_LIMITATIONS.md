@@ -1,6 +1,10 @@
 # Known limitations
 
-MusicViz 1.8.2 is an open-source Chromium beta. These limits are documented so testers and store reviewers can distinguish intentional behavior from defects.
+MusicViz 1.8.3 is an open-source Chromium beta. These limits are documented so testers and store reviewers can distinguish intentional behavior from defects.
+
+## Advertisements
+
+- MusicViz does not count advertising playback as listening time and does not store an ad's duration as a track duration; ads are detected from YouTube Music's own player-bar markers.
 
 ## Distribution
 

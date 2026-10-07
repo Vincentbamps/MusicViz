@@ -1362,7 +1362,7 @@ export default function App() {
         <TrackView track={selectedTrack} state={state} onBack={() => setView(trackReturnView)} backLabel={trackReturnView === 'playlists' ? 'Back to playlist' : 'Back to overview'} onRetryGenre={() => void retryGenreLookup(selectedTrack.id)} onOverrideMetadata={(values) => saveMetadataOverride(selectedTrack.id, values)} />
       )}
 
-      <footer><span>MusicViz 1.8.2</span><span><i /> Stats stay local · genre metadata via MusicBrainz + Deezer</span><span>Background-safe tracking</span></footer>
+      <footer><span>MusicViz 1.8.3</span><span><i /> Stats stay local · genre metadata via MusicBrainz + Deezer</span><span>Background-safe tracking</span></footer>
     </main>
   );
 }
