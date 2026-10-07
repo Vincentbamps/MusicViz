@@ -94,6 +94,13 @@ try {
   assert.match(contentScript, /data-testid="context-item-info-title"/);
   assert.match(contentScript, /POLL_INTERVAL_MS/);
   assert.match(contentScript, /\^PL\[\\w-\]\+\$/);
+  // October 2026 YouTube Music contract: the player page shell, the class-only
+  // transport buttons, and the seek buttons that must never count as skips.
+  assert.match(contentScript, /ytmusic-player-controls/);
+  assert.match(contentScript, /ytmusic-player-bar \.next-button/);
+  assert.match(contentScript, /ytmusic-player-bar \.previous-button/);
+  assert.match(contentScript, /SEEK_SUPPRESSION_MS/);
+  assert.match(contentScript, /yt-formatted-string\.byline/);
   assert.match(privacyPolicy, /https:\/\/musicviz\.vbweb\.be\/privacy/);
   assert.match(privacyPolicy, /does \*\*not\*\* collect precise or approximate location data/i);
 
