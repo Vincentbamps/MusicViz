@@ -62,6 +62,35 @@ const STORAGE_KEY = 'musicviz_data';
 const PAGE_SIZE = 10;
 const DAY_MS = 86_400_000;
 
+/*
+ * Chart tooltip styling
+ * ---------------------
+ * The styles live in module constants so their identity never changes between
+ * renders. Recharts recreates its tooltip wrapper whenever a style prop is a
+ * new object, and the dashboard re-renders on every storage change and on the
+ * configured refresh interval — recreating the wrapper mid-hover is what made
+ * the tooltip visibly shiver next to the cursor.
+ */
+const TOOLTIP_CONTENT_STYLE: React.CSSProperties = {
+  background: 'var(--tooltip-bg)',
+  border: '1px solid var(--border-strong)',
+  borderRadius: 10,
+  color: 'var(--text)',
+  fontSize: 12,
+  boxShadow: 'var(--shadow)',
+};
+
+/** `pointer-events: none` keeps the tooltip from re-triggering chart hovers. */
+const TOOLTIP_WRAPPER_STYLE: React.CSSProperties = {
+  pointerEvents: 'none',
+  transition: 'none',
+  willChange: 'transform',
+  zIndex: 30,
+};
+
+const CURSOR_LINE_STYLE = { stroke: 'var(--border-strong)' };
+const CURSOR_FILL_STYLE = { fill: 'var(--surface-hover)' };
+
 const DEFAULT_SETTINGS: MusicVizSettings = {
   trackingEnabled: true,
   backgroundTracking: true,
@@ -596,6 +625,68 @@ function NowPlayingCard({ track, session, onOpen, onCommand, canControl }: {
   </section>;
 }
 
+/**
+ * Shared chart tooltip.
+ *
+ * The tooltip animation and CSS transition are disabled and the wrapper never
+ * accepts pointer events. Together with the `recharts-tooltip-wrapper` rules in
+ * `index.css` this removes the feedback loop that used to make the tooltip
+ * shake while a chart entrance animation was running: the animated surface
+ * moved the hover coordinate, the tooltip re-positioned, and the browser
+ * animated each of those positions instead of painting one stable frame.
+ */
+function ChartTooltip({ cursor }: { cursor?: { stroke?: string; fill?: string } }) {
+  return (
+    <Tooltip
+      animationDuration={0}
+      isAnimationActive={false}
+      cursor={cursor}
+      contentStyle={TOOLTIP_CONTENT_STYLE}
+      wrapperStyle={TOOLTIP_WRAPPER_STYLE}
+      useTranslate3d
+    />
+  );
+}
+
+/**
+ * Keep the identity of a chart series while its values are unchanged.
+ *
+ * The dashboard refreshes every `dashboardRefreshSeconds` and reacts to every
+ * storage event. Each refresh produces new objects, which would make Recharts
+ * treat the data as new, restart its entrance animation, and drag a hovered
+ * tooltip along with the animated geometry.
+ */
+function useStableSeries<T>(series: T[]): T[] {
+  // The signature is the value-based dependency: while the numbers are the
+  // same, the previously memoized array is returned and Recharts sees no new
+  // data to animate.
+  const signature = JSON.stringify(series);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `series` is read only when `signature` changes.
+  return useMemo(() => series, [signature]);
+}
+
+/**
+ * Only animate a chart when it first appears.
+ *
+ * Entrance animations are requested by the user and worth keeping, but they
+ * must not replay on every refresh: an animation that restarts under the
+ * cursor is the other half of the tooltip jitter. The window is slightly
+ * longer than the animation itself so a slow frame cannot re-trigger it.
+ */
+function useEntranceAnimation(enabled: boolean, durationMs = 1_100): boolean {
+  const [running, setRunning] = useState(enabled);
+  useEffect(() => {
+    if (!enabled) {
+      setRunning(false);
+      return undefined;
+    }
+    setRunning(true);
+    const timer = window.setTimeout(() => setRunning(false), durationMs);
+    return () => window.clearTimeout(timer);
+  }, [durationMs, enabled]);
+  return running;
+}
+
 function DashboardDropdown({ label, value, options, onChange }: {
   label: string;
   value: string;
@@ -903,7 +994,7 @@ export default function App() {
     }).filter((row) => row.present && (genre === 'All genres' || row.track.genre === genre));
   }, [days, genre, rangeStart, state.daily, state.tracks]);
 
-  const lineData = useMemo(() => days.map((date) => {
+  const lineSeries = useMemo(() => days.map((date) => {
     const daily = state.daily[date];
     let plays = 0;
     let listenTime = 0;
@@ -926,6 +1017,7 @@ export default function App() {
       listenTime,
     };
   }), [days, genre, state.daily, state.tracks]);
+  const lineData = useStableSeries(lineSeries);
 
   const kpis = useMemo(() => {
     const plays = lineData.reduce((sum, day) => sum + day.plays, 0);
@@ -935,7 +1027,7 @@ export default function App() {
     return { plays, listenTime, skips, skipRate: sessions ? (skips / sessions) * 100 : 0, unique: rows.length };
   }, [lineData, rows]);
 
-  const genreData = useMemo(() => {
+  const genreDataRaw = useMemo(() => {
     const buckets = new Map<string, number>();
     rows.forEach(({ track, metrics }) => {
       const weight = metrics.plays || Math.max(1, Math.round(metrics.listenTime / Math.max(track.duration, 1)));
@@ -944,13 +1036,15 @@ export default function App() {
     return Array.from(buckets, ([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value);
   }, [rows]);
+  const genreData = useStableSeries(genreDataRaw);
 
-  const artistData = useMemo(() => {
+  const artistDataRaw = useMemo(() => {
     const artists = new Map<string, number>();
     rows.forEach(({ track, metrics }) => artists.set(track.artist, (artists.get(track.artist) ?? 0) + metrics.plays));
     return Array.from(artists, ([artist, plays]) => ({ artist, plays }))
       .sort((a, b) => b.plays - a.plays).slice(0, 8);
   }, [rows]);
+  const artistData = useStableSeries(artistDataRaw);
 
   const filteredRows = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -981,6 +1075,8 @@ export default function App() {
   const currentTrack = state.currentSession ? state.tracks[state.currentSession.trackId] ?? null : null;
   const selectedPlaylist = selectedPlaylistId ? state.playlists[selectedPlaylistId] : null;
   const topGenre = genreData[0]?.name ?? 'No data';
+  // Charts animate once, then stay still so hovered tooltips never shake.
+  const animateCharts = useEntranceAnimation(state.settings.animations);
 
   function changeSort(next: SortKey) {
     if (sortKey === next) setSortDirection((current) => current === 'asc' ? 'desc' : 'asc');
@@ -1111,15 +1207,6 @@ export default function App() {
     }, 1_000);
   }
 
-  const tooltipStyle = {
-    background: 'var(--tooltip-bg)',
-    border: '1px solid var(--border-strong)',
-    borderRadius: 10,
-    color: 'var(--text)',
-    fontSize: 12,
-    boxShadow: 'var(--shadow)',
-  };
-
   if (loading) {
     return <main className="app-shell loading-screen" role="status" aria-live="polite"><div className="loader-mark" aria-hidden="true"><Music2 size={24} /></div><p>Reading your listening history…</p></main>;
   }
@@ -1203,14 +1290,14 @@ export default function App() {
               <div className="panel-heading"><div><span className="eyebrow">Momentum</span><h2>Listening activity</h2></div><div className="legend"><span className="lime-dot">Plays</span><span className="purple-dot">Minutes</span></div></div>
               <p className="sr-only">Over this {range}-day period you recorded {kpis.plays} plays and {formatLongTime(kpis.listenTime)} of listening.</p>
               {lineData.some((item) => item.plays || item.minutes) ? (
-                <div className="chart-wrap trend-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={lineData} accessibilityLayer aria-label={`Daily plays and listening minutes over ${range} days`} margin={{ top: 12, right: 8, left: -24, bottom: 0 }}>
+                <div className="chart-wrap trend-chart"><ResponsiveContainer width="100%" height="100%" debounce={80}><LineChart data={lineData} accessibilityLayer aria-label={`Daily plays and listening minutes over ${range} days`} margin={{ top: 12, right: 8, left: -24, bottom: 0 }}>
                   <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="3 5" />
                   <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: 'var(--muted-2)', fontSize: 10 }} minTickGap={36} />
                   <YAxis yAxisId="left" tickLine={false} axisLine={false} tick={{ fill: 'var(--muted-2)', fontSize: 10 }} allowDecimals={false} />
                   <YAxis yAxisId="right" orientation="right" hide />
-                  <Tooltip contentStyle={tooltipStyle} cursor={{ stroke: 'var(--border-strong)' }} />
-                  <Line yAxisId="left" type="monotone" dataKey="plays" stroke="var(--lime)" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
-                  <Line yAxisId="right" type="monotone" dataKey="minutes" stroke="var(--purple)" strokeWidth={2} dot={false} />
+                  <ChartTooltip cursor={CURSOR_LINE_STYLE} />
+                  <Line yAxisId="left" type="monotone" dataKey="plays" stroke="var(--lime)" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} isAnimationActive={animateCharts} animationDuration={900} />
+                  <Line yAxisId="right" type="monotone" dataKey="minutes" stroke="var(--purple)" strokeWidth={2} dot={false} isAnimationActive={animateCharts} animationDuration={900} />
                 </LineChart></ResponsiveContainer></div>
               ) : <EmptyState icon={Activity} title="No activity in this range">Play something on YouTube Music and your trend will appear here.</EmptyState>}
             </article>
@@ -1218,9 +1305,9 @@ export default function App() {
             <article className="panel genre-panel">
               <div className="panel-heading"><div><span className="eyebrow">Taste map</span><h2>Genre mix</h2></div><small>{Math.round(state.preferences.apiCoverage * 100)}% API MATCHED</small></div>
               <p className="sr-only">Your leading genre in this view is {topGenre}. {Math.round(state.preferences.apiCoverage * 100)} percent of library tracks have API genre metadata.</p>
-              {genreData.length ? <div className="donut-layout"><div className="donut-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart accessibilityLayer aria-label={`Genre distribution; leading genre is ${topGenre}`}><Pie data={genreData} dataKey="value" nameKey="name" innerRadius="67%" outerRadius="92%" paddingAngle={2} stroke="none" style={{ cursor: 'pointer' }} onClick={(entry) => { if (entry?.name) setGenre(String(entry.name)); }}>
+              {genreData.length ? <div className="donut-layout"><div className="donut-wrap"><ResponsiveContainer width="100%" height="100%" debounce={80}><PieChart accessibilityLayer aria-label={`Genre distribution; leading genre is ${topGenre}`}><Pie data={genreData} dataKey="value" nameKey="name" innerRadius="67%" outerRadius="92%" paddingAngle={2} stroke="none" isAnimationActive={animateCharts} animationDuration={700} style={{ cursor: 'pointer' }} onClick={(entry) => { if (entry?.name) setGenre(String(entry.name)); }}>
                 {genreData.map((entry) => <Cell key={entry.name} fill={GENRE_COLORS[entry.name] ?? GENRE_COLORS.Unknown} />)}
-              </Pie><Tooltip contentStyle={tooltipStyle} /></PieChart></ResponsiveContainer><div className="donut-center"><span>TOP GENRE</span><strong>{topGenre}</strong></div></div>
+              </Pie><ChartTooltip /></PieChart></ResponsiveContainer><div className="donut-center"><span>TOP GENRE</span><strong>{topGenre}</strong></div></div>
               <div className="genre-legend">{genreData.slice(0, 6).map((item) => <button type="button" aria-label={`Filter dashboard by ${item.name}`} onClick={() => setGenre(item.name)} key={item.name}><i style={{ background: GENRE_COLORS[item.name] ?? GENRE_COLORS.Unknown }} /><span>{item.name}</span><b>{Math.round(item.value / genreData.reduce((sum, value) => sum + value.value, 0) * 100)}%</b></button>)}</div></div>
               : <EmptyState icon={Sparkles} title="Your mix is waiting">Genre estimates appear as tracks are detected.</EmptyState>}
             </article>
@@ -1228,10 +1315,10 @@ export default function App() {
             <article className="panel artists-panel">
               <div className="panel-heading"><div><span className="eyebrow">Heavy rotation</span><h2>Top artists</h2></div><small>BY PLAYS</small></div>
               <p className="sr-only">{artistData.length ? `${artistData[0]?.artist} is the most-played artist in this view.` : 'No artist ranking is available yet.'}</p>
-              {artistData.some((item) => item.plays) ? <div className="chart-wrap artist-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={artistData} accessibilityLayer aria-label="Top eight artists ranked by plays" layout="vertical" margin={{ top: 4, right: 18, left: 8, bottom: 0 }}>
+              {artistData.some((item) => item.plays) ? <div className="chart-wrap artist-chart"><ResponsiveContainer width="100%" height="100%" debounce={80}><BarChart data={artistData} accessibilityLayer aria-label="Top eight artists ranked by plays" layout="vertical" margin={{ top: 4, right: 18, left: 8, bottom: 0 }}>
                 <XAxis type="number" hide /><YAxis dataKey="artist" type="category" width={110} tickLine={false} axisLine={false} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
-                <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--surface-hover)' }} />
-                <Bar dataKey="plays" fill="var(--purple)" radius={[0, 5, 5, 0]} barSize={10} />
+                <ChartTooltip cursor={CURSOR_FILL_STYLE} />
+                <Bar dataKey="plays" fill="var(--purple)" radius={[0, 5, 5, 0]} barSize={10} isAnimationActive={animateCharts} animationDuration={700} />
               </BarChart></ResponsiveContainer></div> : <EmptyState icon={Headphones} title="No top artist yet">Your most-played artists will rank here.</EmptyState>}
             </article>
           </section>
@@ -1272,10 +1359,10 @@ export default function App() {
       )}
 
       {view === 'track' && selectedTrack && (
-        <TrackView track={selectedTrack} state={state} onBack={() => setView(trackReturnView)} backLabel={trackReturnView === 'playlists' ? 'Back to playlist' : 'Back to overview'} onRetryGenre={() => void retryGenreLookup(selectedTrack.id)} onOverrideMetadata={(values) => saveMetadataOverride(selectedTrack.id, values)} tooltipStyle={tooltipStyle} />
+        <TrackView track={selectedTrack} state={state} onBack={() => setView(trackReturnView)} backLabel={trackReturnView === 'playlists' ? 'Back to playlist' : 'Back to overview'} onRetryGenre={() => void retryGenreLookup(selectedTrack.id)} onOverrideMetadata={(values) => saveMetadataOverride(selectedTrack.id, values)} />
       )}
 
-      <footer><span>MusicViz 1.8.1</span><span><i /> Stats stay local · genre metadata via MusicBrainz + Deezer</span><span>Background-safe tracking</span></footer>
+      <footer><span>MusicViz 1.8.2</span><span><i /> Stats stay local · genre metadata via MusicBrainz + Deezer</span><span>Background-safe tracking</span></footer>
     </main>
   );
 }
@@ -1388,14 +1475,13 @@ function PlaylistView({ state, selected, onSelect, onBack, onTrack }: {
   </div>;
 }
 
-function TrackView({ track, state, onBack, backLabel, onRetryGenre, onOverrideMetadata, tooltipStyle }: {
+function TrackView({ track, state, onBack, backLabel, onRetryGenre, onOverrideMetadata }: {
   track: Track;
   state: MusicVizState;
   onBack: () => void;
   backLabel: string;
   onRetryGenre: () => void;
   onOverrideMetadata: (values: { title: string; artist: string; genre: string }) => Promise<void>;
-  tooltipStyle: React.CSSProperties;
 }) {
   const [editingMetadata, setEditingMetadata] = useState(false);
   const [overrideTitle, setOverrideTitle] = useState(track.title);
@@ -1424,10 +1510,12 @@ function TrackView({ track, state, onBack, backLabel, onRetryGenre, onOverrideMe
     }
   }
 
-  const daily = useMemo(() => dateRange(30).map((date) => {
+  const dailyRaw = useMemo(() => dateRange(30).map((date) => {
     const metrics = state.daily[date]?.byTrack?.[track.id] ?? { plays: 0, listenTime: 0, skips: 0 };
     return { date, label: new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(`${date}T12:00:00`)), ...metrics, minutes: Math.round(metrics.listenTime / 60) };
   }), [state.daily, track.id]);
+  const daily = useStableSeries(dailyRaw);
+  const animateCharts = useEntranceAnimation(state.settings.animations);
   const sessions = track.sessionCount ?? track.plays + track.skips;
   const completion = completionFor(track, {
     plays: track.plays,
@@ -1456,7 +1544,7 @@ function TrackView({ track, state, onBack, backLabel, onRetryGenre, onOverrideMe
     <section className="track-detail-grid">
       <article className="panel track-history-panel"><div className="panel-heading"><div><span className="eyebrow">Last 30 days</span><h2>Track activity</h2></div><div className="legend"><span className="lime-dot">Minutes</span><span className="purple-dot">Plays</span></div></div>
         <p className="sr-only">{track.title} has {track.plays} non-skipped plays, {track.skips} skips, and {Math.round(completion)} percent average completion.</p>
-        {daily.some((item) => item.minutes || item.plays) ? <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={daily} accessibilityLayer aria-label={`Daily listening activity for ${track.title} over the last 30 days`} margin={{ top: 10, right: 8, left: -25, bottom: 0 }}><defs><linearGradient id="trackArea" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="var(--lime)" stopOpacity={0.28}/><stop offset="95%" stopColor="var(--lime)" stopOpacity={0}/></linearGradient></defs><CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="3 5"/><XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={35} tick={{ fill: 'var(--muted-2)', fontSize: 10 }}/><YAxis tickLine={false} axisLine={false} tick={{ fill: 'var(--muted-2)', fontSize: 10 }}/><Tooltip contentStyle={tooltipStyle}/><Area type="monotone" dataKey="minutes" stroke="var(--lime)" strokeWidth={2.5} fill="url(#trackArea)"/><Line type="monotone" dataKey="plays" stroke="var(--purple)" strokeWidth={2} dot={false}/></AreaChart></ResponsiveContainer></div> : <EmptyState icon={Activity} title="No recent activity">This playlist song has not been listened to yet. Its personal history will build here.</EmptyState>}
+        {daily.some((item) => item.minutes || item.plays) ? <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%" debounce={80}><AreaChart data={daily} accessibilityLayer aria-label={`Daily listening activity for ${track.title} over the last 30 days`} margin={{ top: 10, right: 8, left: -25, bottom: 0 }}><defs><linearGradient id="trackArea" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="var(--lime)" stopOpacity={0.28}/><stop offset="95%" stopColor="var(--lime)" stopOpacity={0}/></linearGradient></defs><CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="3 5"/><XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={35} tick={{ fill: 'var(--muted-2)', fontSize: 10 }}/><YAxis tickLine={false} axisLine={false} tick={{ fill: 'var(--muted-2)', fontSize: 10 }}/><ChartTooltip /><Area type="monotone" dataKey="minutes" stroke="var(--lime)" strokeWidth={2.5} fill="url(#trackArea)" isAnimationActive={animateCharts} animationDuration={900}/><Line type="monotone" dataKey="plays" stroke="var(--purple)" strokeWidth={2} dot={false} isAnimationActive={animateCharts} animationDuration={900}/></AreaChart></ResponsiveContainer></div> : <EmptyState icon={Activity} title="No recent activity">This playlist song has not been listened to yet. Its personal history will build here.</EmptyState>}
       </article>
       <aside className="panel track-facts"><div className="panel-heading"><div><span className="eyebrow">Track file</span><h2>Key signals</h2></div></div>
         <dl><div><dt><Clock3 size={15}/> Track length</dt><dd>{formatLongTime(track.duration)}</dd></div><div><dt><Play size={15}/> First played</dt><dd>{formatDate(track.firstPlayedAt)}</dd></div><div><dt><Activity size={15}/> Last played</dt><dd>{formatDate(track.lastPlayedAt)}</dd></div><div><dt><PauseCircle size={15}/> Avg. session</dt><dd>{Math.round(average)} seconds</dd></div><div><dt><Sparkles size={15}/> Genre source</dt><dd>{track.genreSource === 'musicbrainz' ? 'MusicBrainz API' : track.genreSource === 'deezer' ? 'Deezer API' : track.genreSource === 'manual' ? 'Manual override' : track.genreLookupStatus === 'pending' ? 'Looking up…' : 'Local estimate'}</dd></div></dl>

@@ -710,6 +710,24 @@ button:disabled {
 .recharts-tooltip-label { margin-bottom: 4px !important; color: var(--muted) !important; font-weight: 700; }
 .recharts-tooltip-item { padding: 1px 0 !important; }
 
+/*
+ * Chart hover stability
+ * ---------------------
+ * Recharts positions its tooltip and cursor by rewriting `transform` on every
+ * mouse move. A CSS transition on those nodes (or a re-triggered entrance
+ * animation under the cursor) turned every 1px pointer jitter into a visible
+ * shake, so transitions are disabled here and the tooltip is removed from hit
+ * testing — it can never re-trigger a hover that moves it again. `will-change`
+ * keeps the movement on its own compositor layer instead of re-laying out the
+ * panel on every frame.
+ */
+.recharts-tooltip-wrapper,
+.recharts-tooltip-wrapper * { transition: none !important; animation: none !important; }
+.recharts-tooltip-wrapper { pointer-events: none !important; will-change: transform; }
+.recharts-tooltip-cursor { transition: none !important; pointer-events: none !important; }
+.recharts-default-tooltip { transition: none !important; }
+.recharts-active-dot { transition: none !important; }
+
 .donut-layout {
   display: grid;
   height: calc(100% - 42px);
