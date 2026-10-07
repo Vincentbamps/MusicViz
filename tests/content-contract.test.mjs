@@ -346,6 +346,50 @@ test('playlist contract reads the 2026 row layout with column texts and a11y dur
   dom.window.close();
 });
 
+test('player contract detects an advertisement in both player shells', () => {
+  // Live markup (2026-10-07): while an ad is served the "Sponsored" badge is
+  // visible and the regular metadata block is hidden. Treating the ad's media
+  // element as the song stored a 15-30 second duration for a 3-minute track.
+  const withBadge = createParserFixture(`
+    <body>
+      <ytmusic-player-bar>
+        <span class="badge-style-type-ad-stark">Sponsored</span>
+        <div class="content-info-wrapper" hidden>
+          <yt-formatted-string class="title" text="APT."></yt-formatted-string>
+        </div>
+        <span class="time-info">0:05 / 0:30</span>
+      </ytmusic-player-bar>
+    </body>
+  `);
+  assert.equal(withBadge.hooks.isAdvertisementActive(), true);
+  withBadge.dom.window.close();
+
+  const hiddenBadge = createParserFixture(`
+    <body>
+      <ytmusic-player-bar>
+        <span class="badge-style-type-ad-stark" hidden>Sponsored</span>
+        <div class="content-info-wrapper">
+          <yt-formatted-string class="title" text="APT."></yt-formatted-string>
+        </div>
+        <span class="time-info">0:42 / 2:54</span>
+      </ytmusic-player-bar>
+    </body>
+  `);
+  assert.equal(hiddenBadge.hooks.isAdvertisementActive(), false);
+  hiddenBadge.dom.window.close();
+
+  // The modernized player page hides the metadata block the same way.
+  const modernShell = createParserFixture(`
+    <body>
+      <ytmusic-player-controls>
+        <div class="content-info-wrapper" hidden></div>
+      </ytmusic-player-controls>
+    </body>
+  `);
+  assert.equal(modernShell.hooks.isAdvertisementActive(), true);
+  modernShell.dom.window.close();
+});
+
 test('playlist contract rejects radio, mix, album, and queue identifiers', () => {
   for (const id of ['RDMM123', 'OLAK5uy_example', 'LM']) {
     const { dom, hooks } = createParserFixture('<body></body>', `https://music.youtube.com/watch?v=x&list=${id}`);

@@ -198,6 +198,42 @@
     }
   }
 
+  /** False in environments without layout (for example the jsdom contract tests). */
+  function layoutIsAvailable() {
+    try {
+      return (document.body?.getClientRects?.().length ?? 0) > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Visible to the user: not hidden, and painted when the environment has layout. */
+  function isVisible(element) {
+    if (!element) return false;
+    if (element.hasAttribute('hidden')) return false;
+    if (element.closest('[hidden]')) return false;
+    return layoutIsAvailable() ? hasLayoutBoxes(element) : true;
+  }
+
+  /**
+   * Is an advertisement playing?
+   *
+   * YouTube Music marks ads in the player bar: the "Sponsored" badge becomes
+   * visible and the regular metadata block (`.content-info-wrapper`) is hidden.
+   * Both signals are checked because the badge can appear a moment after the ad
+   * itself starts (measured on the live site, 2026-10-07).
+   *
+   * Advertisements are not songs: their media element reports the ad's own
+   * duration and position, so trusting it would store a 15-30 second duration
+   * for a three-minute track and credit ad time as listening time.
+   */
+  function isAdvertisementActive(playerBar = firstElement(PLAYER_SHELL_SELECTORS)) {
+    if (!playerBar) return false;
+    if (isVisible(playerBar.querySelector('.badge-style-type-ad-stark'))) return true;
+    const metadata = playerBar.querySelector('.content-info-wrapper');
+    return Boolean(metadata && metadata.hasAttribute('hidden'));
+  }
+
   /**
    * First visible, enabled transport control for the requested command.
    * Controls that painted a box win over markup-only duplicates (for example
@@ -506,6 +542,24 @@
       return;
     }
     trackingSuspendedReported = false;
+
+    // Advertisements: pause the accounting and forget the current song, so the
+    // track is registered again — with its own duration and position — once the
+    // ad finishes. Without this, the ad's media element (15-30 s) was stored as
+    // the song's duration and ad time was credited as listening time.
+    if (isAdvertisementActive()) {
+      if (lastPlayingState !== false) {
+        enqueueMessage({ type: 'PLAYBACK_STATE', payload: { isPlaying: false } });
+        lastPlayingState = false;
+      }
+      stopHeartbeat();
+      lastSongKey = '';
+      lastPosition = 0;
+      maxPositionForTrack = 0;
+      lastDurationForTrack = 0;
+      return;
+    }
+
     const track = parseCurrentTrack();
     if (!track.title) {
       updateHeartbeat(false);
@@ -609,6 +663,36 @@
           duration: lastDurationForTrack,
         },
       });
+    }
+
+    /*
+     * Duration correction.
+     *
+     * When a song starts while an advertisement is still being served, the first
+     * snapshot can carry the ad's duration. Once the real duration is known the
+     * track is registered again: the track id is unchanged, so the worker keeps
+     * the same session and takes the longer duration instead of creating a new
+     * play.
+     */
+    if (track.isPlaying && lastDurationForTrack > 0 &&
+        track.duration > lastDurationForTrack + 5 && track.position <= 20) {
+      enqueueMessage({
+        type: 'SONG_CHANGED',
+        payload: {
+          title: track.title,
+          artist: track.artist,
+          album: track.album,
+          artworkUrl: track.artworkUrl,
+          duration: track.duration,
+          isPlaying: true,
+          playlistId: settings.playlistTracking ? playlistIdFromLocation() : '',
+        },
+      });
+      lastDurationForTrack = track.duration;
+      lastPosition = track.position;
+      maxPositionForTrack = Math.max(maxPositionForTrack, track.position);
+      updateHeartbeat(true);
+      return;
     }
 
     if (lastPlayingState !== track.isPlaying) {
@@ -968,6 +1052,7 @@
       playlistIdFromLocation,
       firstControl,
       isEnabledControl,
+      isAdvertisementActive,
     });
     return;
   }

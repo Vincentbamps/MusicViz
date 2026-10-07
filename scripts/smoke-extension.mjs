@@ -101,6 +101,9 @@ try {
   assert.match(contentScript, /ytmusic-player-bar \.previous-button/);
   assert.match(contentScript, /SEEK_SUPPRESSION_MS/);
   assert.match(contentScript, /yt-formatted-string\.byline/);
+  // Advertisements must never be counted as listening time.
+  assert.match(contentScript, /badge-style-type-ad-stark/);
+  assert.match(contentScript, /isAdvertisementActive/);
   assert.match(privacyPolicy, /https:\/\/musicviz\.vbweb\.be\/privacy/);
   assert.match(privacyPolicy, /does \*\*not\*\* collect precise or approximate location data/i);
 
