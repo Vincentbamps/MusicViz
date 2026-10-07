@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.8.2 — 2026-10-07
+
+- Ship a player observer that follows the October 2026 YouTube Music player rewrite. Transport buttons are now class-only `yt-icon-button` elements (`ytmusic-player-bar .next-button`), and the previous ids are kept only as fallbacks.
+- Support the modernized `ytmusic-player-controls` shell on the player page: separate `current-time` / `total-time` elements, hidden legacy play buttons, and the shared `#progress-bar` slider.
+- Read the player byline from its current `yt-formatted-string.byline` elements (artist, album, year), keeping anchor-based bylines and `•`-separated subtitles as fallbacks.
+- Read playlist-row artists from the new `div.flex-column` structure so collaborative artists are no longer truncated, and prefer the `m:ss` fixed column with the accessibility label ("2 minutes, 54 seconds") as the duration fallback.
+- Stop counting rewind and fast-forward clicks (and progress-bar drags) as skips: deliberate seeks suppress the position-jump detector for four seconds.
+- Fix the chart tooltip that vibrated next to the cursor while a chart animation was running: tooltips no longer animate or transition, never accept pointer events, and chart series animate once instead of replaying on every 30-second refresh.
+- Keep chart series identity stable across refreshes so a hovered tooltip is not dragged along by re-animated geometry.
+- Keep view counters out of the artist name when YouTube Music joins every byline value into one element ("ROSÉ & Bruno Mars • 2.7B views • 18M likes"), which previously produced polluted artists and broke genre lookups.
+- Read the session playlist name from the queue header ("Playing from …") while watching from a playlist; the removed `#playlist-title` selector no longer exists.
+- Add YouTube Music DOM contract tests for the new player bar, the modernized controls, hidden/disabled control handling, the combined byline, and the new playlist-row layout.
+- Verified against the live site on 2026-10-07 in Chromium: player metadata, the class-based transport buttons, a real 200-song `PL…` playlist, next-button skip detection, and heartbeats while the tab was in the background.
+
 ## 1.8.1 — 2026-08-21
 
 - Add unit tests for play commits, skips, completion, playlist attribution, and imports.

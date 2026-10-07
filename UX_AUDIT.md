@@ -1,4 +1,4 @@
-# MusicViz UI/UX audit — v1.8.1
+# MusicViz UI/UX audit — v1.8.2
 
 Initial audit: 2026-08-17  
 Production-hardening update: 2026-08-21
@@ -71,6 +71,14 @@ Production-hardening update: 2026-08-21
 - Tested live search, clear search, sorting, pagination, theme switching, track open/close, playlist-to-track back navigation, and contextual filters.
 - Verified no console or page errors in every tested view.
 - Existing session-based completion, hidden-tab tracking, API genre enrichment, and suggestion exclusion were retained.
+
+### v1.8.2 chart hover and player-contract fixes
+
+- Recharts tooltips keep a constant style identity, never animate, never transition, and ignore pointer events, which removed the vibration that appeared next to the cursor while a chart entrance animation was running.
+- Chart entrance animations run once per mount instead of replaying on every refresh, so an animated series can no longer drag the hovered tooltip along.
+- The tooltip stability rules are documented in `src/index.css` next to the `.recharts-*` overrides.
+- Chart tooltip stability was measured in Chromium: the published 1.8.1 tooltip kept sliding for 21 frames and another 103 px after the pointer had already stopped (a 400 ms transform transition), while 1.8.2 stops on the frame the pointer stops.
+- Playlist rows and the player bar were re-verified against the live YouTube Music DOM on 2026-10-07 (real playlist, real playback, real next-button skip) and are covered by contract tests.
 
 ### v1.8.1 production hardening
 

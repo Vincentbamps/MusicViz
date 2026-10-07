@@ -520,7 +520,7 @@ async function musicBrainzFetch(path) {
     lastMusicBrainzCallAt = Date.now();
     // Chromium silently discards a User-Agent supplied through fetch(). The
     // narrowly scoped Manifest V3 DNR rule in rules/musicbrainz-user-agent.json
-    // identifies this request as MusicViz/1.8.1 with the public project URL.
+    // identifies this request as MusicViz/1.8.2 with the public project URL.
     const response = await fetch(`${MUSICBRAINZ_BASE}${path}`, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(15_000),

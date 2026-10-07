@@ -1,7 +1,7 @@
 # MusicViz Privacy Policy
 
 **Effective date:** August 21, 2026  
-**Applies to:** MusicViz 1.8.1 and later
+**Applies to:** MusicViz 1.8.2 and later
 
 MusicViz is a local-first browser extension that provides listening analytics for YouTube Music. This policy explains what MusicViz processes, where it is stored, when limited information is sent to metadata providers, and which controls are available to users.
 

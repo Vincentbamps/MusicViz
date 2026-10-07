@@ -1,6 +1,6 @@
 # Release and open-beta checklist
 
-Use this checklist for MusicViz 1.8.1. Repository automation can prepare and verify files, but browser-store signing, website deployment, GitHub pinning, and community posts require the maintainer's accounts.
+Use this checklist for MusicViz 1.8.2. Repository automation can prepare and verify files, but browser-store signing, website deployment, GitHub pinning, and community posts require the maintainer's accounts.
 
 ## Automated release gate
 
@@ -13,8 +13,8 @@ Do not publish if lint, TypeScript, tests, build, smoke validation, or checksum 
 
 ## GitHub release
 
-- [ ] Push `main` and the annotated `v1.8.1` tag.
-- [ ] Create a `v1.8.1` GitHub release from that tag.
+- [ ] Push `main` and the annotated `v1.8.2` tag.
+- [ ] Create a `v1.8.2` GitHub release from that tag.
 - [ ] Upload `dist/musicviz-extension.zip`.
 - [ ] Upload `dist/musicviz-extension.zip.sha256`.
 - [ ] Copy the SHA-256 value into the release notes.

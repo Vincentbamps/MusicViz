@@ -1,6 +1,6 @@
 # Known limitations
 
-MusicViz 1.8.1 is an open-source Chromium beta. These limits are documented so testers and store reviewers can distinguish intentional behavior from defects.
+MusicViz 1.8.2 is an open-source Chromium beta. These limits are documented so testers and store reviewers can distinguish intentional behavior from defects.
 
 ## Distribution
 

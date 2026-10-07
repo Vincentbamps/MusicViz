@@ -6,7 +6,7 @@ A privacy-first Manifest V3 extension that turns YouTube Music listening into a 
 
 Built and maintained by [Vincent Bamps](https://github.com/Vincentbamps). MusicViz is independent and is not affiliated with YouTube or Google.
 
-> **Distribution status:** MusicViz 1.8.1 is an open Chromium beta. Browser-store review is in progress; GitHub installation currently requires Developer mode. See [Known limitations](./KNOWN_LIMITATIONS.md).
+> **Distribution status:** MusicViz 1.8.2 is an open Chromium beta. Browser-store review is in progress; GitHub installation currently requires Developer mode. See [Known limitations](./KNOWN_LIMITATIONS.md).
 
 ## Highlights
 
