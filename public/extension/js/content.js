@@ -61,19 +61,148 @@
     return null;
   }
 
+  /**
+   * Attribute text of a Polymer element.
+   * Guards against unrendered `[[binding]]` markers, which appear when a
+   * template is inspected before Polymer stamps it.
+   */
+  function attributeText(element) {
+    const value = cleanText(element?.getAttribute('title') || element?.getAttribute('text'));
+    return /^\[\[/.test(value) ? '' : value;
+  }
+
   function firstText(selectors, root = document) {
     for (const selector of selectors) {
       const element = root.querySelector(selector);
-      const text = cleanText(element?.getAttribute('title') || element?.textContent);
+      const text = attributeText(element) || cleanText(element?.textContent);
       if (text) return text;
     }
     return '';
+  }
+
+  /**
+   * Label of a transport control.
+   * `yt-icon-button` receives its label through the `label` property and
+   * mirrors it onto the inner native button as `aria-label`/`title`, so both
+   * the host and its descendants are inspected.
+   */
+  function controlLabel(element) {
+    if (!element) return '';
+    const nodes = [element, ...Array.from(element.querySelectorAll('[aria-label], [title], [label]'))];
+    for (const node of nodes) {
+      const text = cleanText(
+        node.getAttribute('aria-label') || node.getAttribute('label') || node.getAttribute('title'),
+      );
+      if (text) return text;
+    }
+    return '';
+  }
+
+  /** Icon name of a transport control (`pause`, `play_arrow`, `skip_next`…). */
+  function controlIconName(element) {
+    const icon = element?.querySelector('yt-icon');
+    return cleanText(icon?.getAttribute('icon') || icon?.getAttribute('icon-name')).toLowerCase();
+  }
+
+  /*
+   * Player shells
+   * -------------
+   * YouTube Music currently renders two player shells: the persistent bottom
+   * bar (`ytmusic-player-bar`) and the modernized controls used on the player
+   * page (`ytmusic-player-controls`). The same markup is reused inside
+   * `#player-bar-background` when the bar is painted into the layout.
+   * Every selector list below keeps both shells plus the legacy ids so a
+   * YouTube Music rollout cannot silently disable tracking again.
+   */
+  const PLAYER_SHELL_SELECTORS = [
+    'ytmusic-player-bar',
+    'ytmusic-player-controls',
+    '#player-bar-background',
+  ];
+
+  /*
+   * Transport controls
+   * ------------------
+   * Before the 2026 player-bar update the buttons carried ids
+   * (`#next-button`, `#previous-button`). The current build switched to
+   * class-only `yt-icon-button` elements, and `#next-button` is now only used
+   * inside the "report" dialog. Class selectors are therefore the primary
+   * contract; ids stay as fallbacks for older builds.
+   */
+  const CONTROL_SELECTORS = {
+    PREVIOUS: [
+      'ytmusic-player-bar .previous-button',
+      'ytmusic-player-controls .previous-button',
+      '#player-bar-background .previous-button',
+      'ytmusic-player-bar #previous-button',
+      'ytmusic-player-controls #previous-button',
+      '[data-testid="control-button-skip-back"]',
+    ],
+    PLAY_PAUSE: [
+      'ytmusic-player-bar #play-pause-button',
+      'ytmusic-player-controls #play-pause-button',
+      'ytmusic-player-bar #play-pause-button-mweb',
+      '#player-bar-background #play-pause-button',
+      'ytmusic-player-controls .play-pause-button',
+      '[data-testid="control-button-playpause"]',
+    ],
+    NEXT: [
+      'ytmusic-player-bar .next-button',
+      'ytmusic-player-controls .next-button',
+      '#player-bar-background .next-button',
+      'ytmusic-player-bar #next-button',
+      'ytmusic-player-controls #next-button',
+      '[data-testid="control-button-skip-forward"]',
+    ],
+  };
+
+  /** Neither the element nor an ancestor hides or disables it. */
+  function isEnabledControl(element) {
+    if (!element) return false;
+    if (element.hasAttribute('hidden')) return false;
+    if (element.closest('[hidden]')) return false;
+    if (element.hasAttribute('disabled')) return false;
+    if (element.getAttribute('aria-disabled') === 'true') return false;
+    return true;
+  }
+
+  /** True when the browser reports a rendered box for the element. */
+  function hasLayoutBoxes(element) {
+    try {
+      return (element.getClientRects?.().length ?? 0) > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * First visible, enabled transport control for the requested command.
+   * Controls that painted a box win over markup-only duplicates (for example
+   * the mweb play button while the desktop bar is on screen). When layout
+   * information is unavailable — jsdom in the contract tests, for instance —
+   * the first enabled control is used instead of failing closed.
+   */
+  function firstControl(command, root = document) {
+    const candidates = (CONTROL_SELECTORS[command] || []).flatMap((selector) => (
+      Array.from(root.querySelectorAll(selector)).filter(isEnabledControl)
+    ));
+    return candidates.find(hasLayoutBoxes) || candidates[0] || null;
+  }
+
+  /** The clickable node inside a Polymer `yt-icon-button`. */
+  function clickableNode(element) {
+    return element.querySelector('button, tp-yt-paper-icon-button') || element;
   }
 
   /** Return the same thumbnail URL YouTube Music currently renders. */
   function artworkSource(root = document) {
     if (!settings.loadArtwork) return '';
     const image = firstElement([
+      'ytmusic-player-bar .thumbnail-image-wrapper img',
+      'ytmusic-player-bar img.image',
+      'ytmusic-player-controls .thumbnail-image-wrapper img',
+      'ytmusic-player-bar img.thumbnail',
+      'ytmusic-player-controls img.thumbnail',
       'ytmusic-thumbnail-renderer img',
       'img#img',
       '.thumbnail img',
@@ -129,8 +258,18 @@
     }
   }
 
+  /**
+   * Read the player byline.
+   *
+   * The 2026 player-bar update renders the byline as one
+   * `yt-formatted-string.byline` element per metadata value inside
+   * `.subtitle` (artist, album, year) instead of anchors with
+   * `/channel/` or `/browse/MPRE` links. Both shapes are supported:
+   * anchors first (older builds and playlist links), then the formatted
+   * strings, then a `•`-separated fallback.
+   */
   function parseByline() {
-    const playerBar = firstElement(['ytmusic-player-bar', '#player-bar-background']);
+    const playerBar = firstElement(PLAYER_SHELL_SELECTORS);
     if (!playerBar) return { artist: '', album: '' };
 
     const anchors = Array.from(playerBar.querySelectorAll(
@@ -147,53 +286,105 @@
     let artist = artistLinks.map((item) => item.text).join(', ');
     let album = albumLinks.at(-1)?.text || '';
 
-    const byline = firstText([
+    // Current builds: each byline value is its own formatted string.
+    const bylineParts = Array.from(playerBar.querySelectorAll(
+      '.subtitle yt-formatted-string.byline, .byline-wrapper yt-formatted-string.byline, yt-formatted-string.byline',
+    )).map((element) => cleanText(
+      element.getAttribute('text') || element.getAttribute('title') || element.textContent,
+    )).filter(Boolean);
+
+    // Last resort: the whole subtitle split on the visual separators.
+    const subtitle = firstText([
       'ytmusic-player-bar .byline',
       'ytmusic-player-bar .subtitle',
+      'ytmusic-player-controls .byline',
       '#player-bar-background .byline',
     ], playerBar);
-    const parts = byline.split(/\s*[•·]\s*/).map(cleanText).filter(Boolean);
-    if (!artist) artist = parts[0] || anchors[0]?.text || '';
-    if (!album && parts.length > 1) album = parts[1] || '';
+    const subtitleParts = subtitle.split(/\s*[•·]\s*/).map(cleanText).filter(Boolean);
+
+    /*
+     * Some layouts ship one formatted string per value, others join everything
+     * into a single element ("Artist • 2.7B views • 18M likes"). Splitting every
+     * collected value into atomic parts keeps the artist name clean in both
+     * cases — a polluted artist would create phantom top artists and break the
+     * MusicBrainz/Deezer genre lookup.
+     */
+    const values = (bylineParts.length ? bylineParts : subtitleParts)
+      .flatMap((value) => value.split(/\s*[•·]\s*/))
+      .map(cleanText)
+      .filter(Boolean);
+    const isCounter = (value) => /\b(views?|likes?|subscribers?|plays?|listeners?|videos?)\b/i.test(value);
+
+    if (!artist) artist = values.find((value) => !isCounter(value) && !/^\d{4}$/.test(value)) || anchors[0]?.text || '';
+    if (!album) {
+      // The next value is the album when it is not a year or a view counter.
+      const index = values.indexOf(artist);
+      const candidate = values.slice(index + 1).find((value) => !/^\d{4}$/.test(value) && !isCounter(value));
+      album = candidate || '';
+    }
     return { artist, album };
+  }
+
+  /** Media element driving playback, preferring the audible one. */
+  function currentMediaElement() {
+    const mediaElements = Array.from(document.querySelectorAll('video, audio'));
+    return mediaElements.find((item) => !item.paused && !item.ended)
+      || mediaElements.find((item) => Number(item.currentTime) > 0)
+      || mediaElements.find((item) => Number.isFinite(item.duration) && item.duration > 0)
+      || null;
   }
 
   function readClock(media) {
     const timeInfo = firstText([
       'ytmusic-player-bar .time-info',
+      'ytmusic-player-controls .time-info',
       '#left-controls .time-info',
       '.time-info.ytmusic-player-bar',
     ]);
     const clockParts = timeInfo.split('/').map((part) => parseTime(part));
 
+    // The modernized controls and the persistent bar reuse `#progress-bar` as
+    // a `tp-yt-paper-slider`; `value` is the position and `max` the duration.
     const slider = firstElement([
       'ytmusic-player-bar #progress-bar',
+      'ytmusic-player-controls #progress-bar',
       'tp-yt-paper-slider#progress-bar',
+      '#player-bar-background #progress-bar',
       '#progress-bar',
     ]);
     const sliderPosition = Number(slider?.value ?? slider?.getAttribute('value'));
     const sliderDuration = Number(slider?.max ?? slider?.getAttribute('max'));
 
+    // `ytmusic-player-controls` publishes the same information as two spans.
+    const separateCurrent = parseTime(firstText(['ytmusic-player-controls .current-time']));
+    const separateTotal = parseTime(firstText(['ytmusic-player-controls .total-time']));
+
+    const mediaPosition = Number.isFinite(media?.currentTime) ? Math.floor(media.currentTime) : NaN;
+    const mediaDuration = Number.isFinite(media?.duration) && media.duration !== Infinity
+      ? Math.floor(media.duration)
+      : NaN;
+
     return {
-      position: Number.isFinite(media?.currentTime)
-        ? Math.floor(media.currentTime)
-        : (Number.isFinite(sliderPosition) ? sliderPosition : (clockParts[0] || 0)),
-      duration: Number.isFinite(media?.duration) && media.duration !== Infinity
-        ? Math.floor(media.duration)
-        : (Number.isFinite(sliderDuration) && sliderDuration > 0 ? sliderDuration : (clockParts[1] || 0)),
+      position: Number.isFinite(mediaPosition)
+        ? mediaPosition
+        : (Number.isFinite(sliderPosition) ? sliderPosition : (clockParts[0] || separateCurrent || 0)),
+      duration: Number.isFinite(mediaDuration)
+        ? mediaDuration
+        : (Number.isFinite(sliderDuration) && sliderDuration > 0
+          ? sliderDuration
+          : (clockParts[1] || separateTotal || 0)),
     };
   }
 
-  /** Extract one normalized snapshot from the current player bar. */
+  /** Extract one normalized snapshot from the current player shell. */
   function parseCurrentTrack() {
-    const mediaElements = Array.from(document.querySelectorAll('video, audio'));
-    const media = mediaElements.find((item) => !item.paused && !item.ended)
-      || mediaElements.find((item) => Number(item.currentTime) > 0)
-      || mediaElements.find((item) => Number.isFinite(item.duration) && item.duration > 0)
-      || null;
+    const media = currentMediaElement();
     const title = firstText([
+      'ytmusic-player-bar .content-info-wrapper yt-formatted-string.title',
       'ytmusic-player-bar .title',
       'ytmusic-player-bar yt-formatted-string.title',
+      'ytmusic-player-controls .content-info-wrapper yt-formatted-string.title',
+      'ytmusic-player-controls .title',
       '#player-bar-background .title',
       '[data-testid="context-item-info-title"]',
       '[data-title][data-video-id]',
@@ -203,6 +394,8 @@
     let artist = byline.artist || firstText([
       'ytmusic-player-bar .byline a',
       'ytmusic-player-bar .subtitle a',
+      'ytmusic-player-bar yt-formatted-string.byline',
+      'ytmusic-player-controls yt-formatted-string.byline',
       '[data-testid="context-item-info-artist"]',
     ]);
     // An alternate shell can expose several artist anchors.
@@ -217,20 +410,19 @@
       'a[href^="/album"]',
     ]);
     const clock = readClock(media);
-    const playerRoot = firstElement(['ytmusic-player-bar', '#player-bar-background']) || document;
+    const playerRoot = firstElement(PLAYER_SHELL_SELECTORS) || document;
     const artworkUrl = artworkSource(playerRoot);
-    const playButton = firstElement([
-      'ytmusic-player-bar #play-pause-button',
-      '#play-pause-button',
-      'ytmusic-player-bar .play-pause-button',
-      '[data-testid="control-button-playpause"]',
-    ]);
-    const actionLabel = cleanText(
-      playButton?.getAttribute('aria-label') || playButton?.getAttribute('title'),
-    ).toLowerCase();
+    const playButton = firstControl('PLAY_PAUSE');
+    // Playing state, most reliable signal first: the localized button label,
+    // then the icon YouTube Music paints (pause icon = playing), then the media
+    // element itself.
+    const actionLabel = controlLabel(playButton).toLowerCase();
+    const actionIcon = controlIconName(playButton);
     const isPlaying = actionLabel
       ? /pause|pausieren|mettre en pause|pausar|pauzeren/i.test(actionLabel)
-      : Boolean(media && !media.paused && !media.ended);
+      : actionIcon
+        ? /pause/.test(actionIcon)
+        : Boolean(media && !media.paused && !media.ended);
 
     return {
       title,
@@ -315,10 +507,18 @@
         });
       }
       const playlistId = settings.playlistTracking ? playlistIdFromLocation() : '';
+      /*
+       * Playlist name for the current session.
+       * Watching from a playlist shows it in the queue header ("Playing from
+       * <name>"); browsing the playlist shows it in the detail header. The old
+       * `#playlist-title` selector no longer exists in the current build.
+       */
       const playlistTitle = playlistId ? firstText([
+        'ytmusic-queue-header-renderer .container-name .subtitle',
+        'ytmusic-queue-header-renderer .subtitle',
         'ytmusic-detail-header-renderer .title',
         'ytmusic-responsive-header-renderer .title',
-        'ytmusic-player-queue-item[selected] #playlist-title',
+        'ytmusic-editable-playlist-detail-header-renderer .title',
       ]) : '';
       enqueueMessage({
         type: 'SONG_CHANGED',
@@ -408,14 +608,107 @@
     }
   }
 
+  /** Text of a Polymer `yt-formatted-string` (attribute, then rendered text). */
+  function formattedText(element) {
+    if (!element) return '';
+    return attributeText(element) || cleanText(element.textContent);
+  }
+
+  /**
+   * Best-effort text of a container or `yt-formatted-string` element.
+   * Rendered rows carry the text in the DOM, while freshly stamped or
+   * server-rendered rows still expose it through the `text` attribute.
+   */
+  function elementText(element) {
+    if (!element) return '';
+    return formattedText(element)
+      || formattedText(element.querySelector('yt-formatted-string'))
+      || cleanText(element.getAttribute('aria-label'))
+      || cleanText(element.textContent);
+  }
+
+  /**
+   * Parse "2 minutes, 54 seconds"-style accessibility labels.
+   * Newer YouTube Music rows expose the duration only through these labels.
+   */
+  function parseSpokenDuration(value) {
+    const text = cleanText(value).toLowerCase();
+    const hours = Number(text.match(/(\d+)\s*(?:h|hr|hour)/)?.[1] || 0);
+    const minutes = Number(text.match(/(\d+)\s*(?:min|minute)/)?.[1] || 0);
+    const seconds = Number(text.match(/(\d+)\s*(?:sec|second)/)?.[1] || 0);
+    return hours * 3600 + minutes * 60 + seconds;
+  }
+
+  /**
+   * Duration of one playlist row.
+   * The current build keeps the duration in the last `.fixed-columns` cell as
+   * plain `m:ss` text; older builds exposed it through `aria-label` values.
+   */
   function parsePlaylistDuration(row) {
-    const durationText = firstText([
+    const candidates = Array.from(row.querySelectorAll(
+      '.fixed-columns yt-formatted-string, .fixed-columns .fixed-column, .fixed-column, [aria-label*="minute"], [aria-label*="second"]',
+    ));
+    for (const element of candidates) {
+      const text = cleanText(
+        element.getAttribute('text') || element.textContent || element.getAttribute('aria-label'),
+      );
+      if (/^\d{1,2}:\d{2}$/.test(text)) return parseTime(text);
+    }
+    for (const element of candidates) {
+      const spoken = parseSpokenDuration(
+        element.getAttribute('aria-label') || element.getAttribute('title') || element.textContent,
+      );
+      if (spoken) return spoken;
+    }
+    return parseTime(firstText([
       '.fixed-columns yt-formatted-string',
       '.fixed-column yt-formatted-string',
       '[aria-label*="minute"]',
       '[aria-label*="second"]',
+    ], row));
+  }
+
+  /** Title of one playlist row across every row layout YouTube Music ships. */
+  function rowTitle(row) {
+    const direct = firstText([
+      '.title-column yt-formatted-string.title',
+      'yt-formatted-string.title',
+      '.title-column a',
+      'a.title',
+      'a[title]',
     ], row);
-    return parseTime(durationText);
+    if (direct) return direct;
+    // Server-rendered rows mirror the plain title on the row anchor's label.
+    const label = firstText(['.title-column a[aria-label]', 'a.yt-simple-endpoint[aria-label]', 'a[aria-label]'], row);
+    return cleanText(label.split(';')[0]);
+  }
+
+  /**
+   * Artist of one playlist row.
+   *
+   * Current builds render each secondary column as
+   * `div.flex-column > yt-formatted-string`, with collaborative artists joined
+   * inside a single column ("ROSÉ & Bruno Mars"), so the full column text is
+   * preferred over a single anchor. Older builds linked each artist with a
+   * `/channel/` anchor; that shape is kept as the second strategy.
+   */
+  function rowArtist(row) {
+    const columns = Array.from(row.querySelectorAll(
+      '.secondary-flex-columns .flex-column, .secondary-flex-columns > yt-formatted-string',
+    )).map(elementText).filter(Boolean);
+    if (columns.length) return columns[0];
+
+    const anchors = Array.from(row.querySelectorAll(
+      '.secondary-flex-columns a, a[href^="/channel/"], a[href^="/browse/UC"]',
+    )).map((anchor) => cleanText(anchor.textContent || anchor.getAttribute('title'))).filter(Boolean);
+    if (anchors.length) return anchors.join(', ');
+
+    // Older rows expose one `•`-separated byline instead of separate columns.
+    const byline = Array.from(row.querySelectorAll(
+      '.secondary-flex-columns yt-formatted-string, yt-formatted-string.subtitle, .subtitle',
+    )).map(elementText).filter(Boolean).join(' • ')
+      || firstText(['.secondary-flex-columns', '.subtitle'], row);
+    return byline.split(/\s*[•·]\s*/).map(cleanText).filter(Boolean)[0] || '';
   }
 
   /** Collect currently materialized rows; repeated reports grow as users scroll. */
@@ -461,28 +754,12 @@
       return !recommendationContainer;
     });
 
-    const tracks = rows.map((row) => {
-      const trackTitle = firstText([
-        'yt-formatted-string.title',
-        '.title-column a',
-        'a.title',
-        'a[title]',
-      ], row);
-      const artistAnchors = Array.from(row.querySelectorAll(
-        '.secondary-flex-columns a, a[href^="/channel/"], a[href^="/browse/UC"]',
-      )).map((anchor) => cleanText(anchor.textContent || anchor.getAttribute('title'))).filter(Boolean);
-      const fallbackByline = firstText([
-        '.secondary-flex-columns',
-        'yt-formatted-string.subtitle',
-        '.subtitle',
-      ], row).split(/\s*[•·]\s*/)[0];
-      return {
-        title: trackTitle,
-        artist: artistAnchors[0] || cleanText(fallbackByline) || 'Unknown artist',
-        duration: parsePlaylistDuration(row),
-        artworkUrl: artworkSource(row),
-      };
-    }).filter((track) => track.title && !/^music$/i.test(track.title));
+    const tracks = rows.map((row) => ({
+      title: rowTitle(row),
+      artist: rowArtist(row) || 'Unknown artist',
+      duration: parsePlaylistDuration(row),
+      artworkUrl: artworkSource(row),
+    })).filter((track) => track.title && !/^music$/i.test(track.title));
 
     // Deduplicate responsive clones, then hard-cap at YouTube Music's declared
     // song count. The cap is a second guarantee that recommendations never leak
@@ -564,12 +841,23 @@
     // A direct Next-button click is the clearest skip signal, including when it
     // happens after the first 30 seconds. The subsequent song-change signal is
     // deduplicated by the cooldown here and by the worker's per-session flag.
+    // The selector matches the class-only buttons the current player bar ships
+    // as well as the legacy ids and the modernized player-page controls.
+    const NEXT_BUTTON_MATCHER = [
+      'ytmusic-player-bar .next-button',
+      'ytmusic-player-controls .next-button',
+      '#player-bar-background .next-button',
+      'ytmusic-player-bar #next-button',
+      'ytmusic-player-controls #next-button',
+      '[data-testid="control-button-skip-forward"]',
+    ].join(', ');
     document.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null;
-      const button = target?.closest(
-        'ytmusic-player-bar #next-button, #player-bar-background #next-button, [data-testid="control-button-skip-forward"]',
-      );
-      if (!button || !lastSongKey || !settings.trackingEnabled || !settings.skipTracking) return;
+      if (!target) return;
+
+      const button = target.closest(NEXT_BUTTON_MATCHER);
+      if (!button || !isEnabledControl(button)) return;
+      if (!lastSongKey || !settings.trackingEnabled || !settings.skipTracking) return;
       const grace = Number(settings.naturalEndGraceSeconds) || 5;
       const nearNaturalEnd = lastDurationForTrack > 0 && lastPosition >= lastDurationForTrack - grace;
       if (!nearNaturalEnd && Date.now() - lastSkipReportAt > SKIP_COOLDOWN_MS) {
@@ -638,7 +926,10 @@
       parseCurrentTrack,
       parseOpenedPlaylist,
       parseTime,
+      parseSpokenDuration,
       playlistIdFromLocation,
+      firstControl,
+      isEnabledControl,
     });
     return;
   }
@@ -646,32 +937,20 @@
   try {
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (message?.type !== 'PLAYER_COMMAND') return false;
-      const selectors = {
-        PREVIOUS: [
-          'ytmusic-player-bar #previous-button',
-          '#player-bar-background #previous-button',
-          'ytmusic-player-bar [aria-label*="Previous"]',
-          'ytmusic-player-bar [aria-label*="Vorige"]',
-        ],
-        PLAY_PAUSE: [
-          'ytmusic-player-bar #play-pause-button',
-          '#player-bar-background #play-pause-button',
-          'ytmusic-player-bar .play-pause-button',
-          '[data-testid="control-button-playpause"]',
-        ],
-        NEXT: [
-          'ytmusic-player-bar #next-button',
-          '#player-bar-background #next-button',
-          'ytmusic-player-bar [aria-label*="Next"]',
-          'ytmusic-player-bar [aria-label*="Volgende"]',
-        ],
-      };
-      const button = firstElement(selectors[message.command] || []);
-      if (!button || typeof button.click !== 'function') {
+      // `firstControl` resolves the visible button for both player shells, so
+      // the dashboard buttons keep working after YouTube Music moves a control
+      // from an id to a class or into the modernized player page.
+      const button = firstControl(message.command);
+      if (!button) {
         sendResponse({ ok: false, error: `${message.command || 'Playback'} control not found` });
         return false;
       }
-      button.click();
+      const node = clickableNode(button);
+      if (typeof node.click !== 'function') {
+        sendResponse({ ok: false, error: `${message.command || 'Playback'} control is not clickable` });
+        return false;
+      }
+      node.click();
       window.setTimeout(inspectPlayer, 80);
       sendResponse({ ok: true, command: message.command });
       return false;
