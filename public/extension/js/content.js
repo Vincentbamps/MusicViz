@@ -12,6 +12,9 @@
   const POLL_INTERVAL_MS = 2_000;
   const SKIP_COOLDOWN_MS = 3_000;
   const PLAYLIST_REPORT_COOLDOWN_MS = 4_000;
+  // Rewind / fast-forward clicks suppress the position-jump skip detector for
+  // a few seconds: seeking is navigation, not a skip.
+  const SEEK_SUPPRESSION_MS = 4_000;
   const DEFAULT_SETTINGS = {
     trackingEnabled: true,
     backgroundTracking: true,
@@ -31,6 +34,10 @@
   let maxPositionForTrack = 0;
   let lastDurationForTrack = 0;
   let lastSkipReportAt = 0;
+  // Timestamp of the last deliberate seek (rewind / fast-forward button or a
+  // drag on the progress bar). A position jump right after a seek is
+  // navigation inside the track, never a skip.
+  let lastUserSeekAt = 0;
   let lastPlayingState = null;
   let heartbeatTimer = null;
   let mutationTimer = null;
@@ -155,6 +162,22 @@
       '[data-testid="control-button-skip-forward"]',
     ],
   };
+
+  /*
+   * Seek buttons ("rewind 10s" / "fast forward 30s" / the fullscreen variants)
+   * are intentionally tracked separately: a seek is navigation inside a track
+   * and must never be counted as a skip.
+   */
+  const SEEK_BUTTON_SELECTOR = [
+    'ytmusic-player-bar .rewind-button',
+    'ytmusic-player-bar .fast-forward-button',
+    'ytmusic-player-controls .seek-back-button',
+    'ytmusic-player-controls .seek-forward-button',
+    'ytmusic-player-bar [aria-label*="Rewind"]',
+    'ytmusic-player-bar [aria-label*="Fast forward"]',
+    '[data-testid="control-button-rewind"]',
+    '[data-testid="control-button-fastforward"]',
+  ].join(', ');
 
   /** Neither the element nor an ancestor hides or disables it. */
   function isEnabledControl(element) {
@@ -570,7 +593,10 @@
       updateHeartbeat(true);
       return;
     }
-    if (settings.skipTracking && !previousWasNearNaturalEnd &&
+    // A backwards jump is only a skip when it was not caused by the rewind or
+    // fast-forward buttons of the current player bar.
+    const seekedRecently = Date.now() - lastUserSeekAt < SEEK_SUPPRESSION_MS;
+    if (settings.skipTracking && !previousWasNearNaturalEnd && !seekedRecently &&
         lastPosition - track.position > positionJumpThreshold &&
         Date.now() - lastSkipReportAt > SKIP_COOLDOWN_MS) {
       lastSkipReportAt = Date.now();
@@ -855,6 +881,13 @@
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
 
+      // Seeking inside a track (rewind 10s / fast forward 30s) is not a skip.
+      // Remember the moment so the position-jump detector below ignores it.
+      if (target.closest(SEEK_BUTTON_SELECTOR)) {
+        lastUserSeekAt = Date.now();
+        return;
+      }
+
       const button = target.closest(NEXT_BUTTON_MATCHER);
       if (!button || !isEnabledControl(button)) return;
       if (!lastSongKey || !settings.trackingEnabled || !settings.skipTracking) return;
@@ -910,7 +943,12 @@
     document.addEventListener('playing', handleMediaEvent, true);
     document.addEventListener('pause', handleMediaEvent, true);
     document.addEventListener('ended', handleMediaEvent, true);
-    document.addEventListener('seeking', () => window.setTimeout(inspectPlayer, 0), true);
+    document.addEventListener('seeking', () => {
+      // Dragging the progress bar is a seek as well; it must not be reported
+      // as a skip when the listener observes the resulting backwards jump.
+      lastUserSeekAt = Date.now();
+      window.setTimeout(inspectPlayer, 0);
+    }, true);
 
     window.addEventListener('pagehide', () => {
       stopHeartbeat();
